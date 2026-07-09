@@ -88,10 +88,10 @@ export async function GET(request: NextRequest) {
     } else if (typeof data === 'object') {
       // Try to find any usage data
       for (const [key, value] of Object.entries(data)) {
-        if (key.toLowerCase().includes('static') && typeof value === 'object' && 'requests' in value) {
+        if (key.toLowerCase().includes('static') && value !== null && typeof value === 'object' && 'requests' in value) {
           staticTiles = (value as any).requests || 0;
         }
-        if (key.toLowerCase().includes('raster') && typeof value === 'object' && 'requests' in value) {
+        if (key.toLowerCase().includes('raster') && value !== null && typeof value === 'object' && 'requests' in value) {
           rasterTiles = (value as any).requests || 0;
         }
       }

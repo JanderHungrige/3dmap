@@ -59,6 +59,9 @@ export function CanvasControls({ onExportReady }: CanvasControlsProps) {
               link.click();
             }
           },
+          (error) => {
+            console.error('Error exporting GLB:', error);
+          },
           { binary: true }
         );
       } catch (error) {
@@ -106,8 +109,10 @@ export function CanvasControls({ onExportReady }: CanvasControlsProps) {
         const exporter = new STLExporter();
         // Use binary format for smaller file sizes (standard for 3D printing)
         const stlBinary = exporter.parse(terrainMesh, { binary: true });
-        
-        const blob = new Blob([stlBinary], { type: 'application/octet-stream' });
+
+        // STLExporter's binary output is backed by a plain ArrayBuffer at runtime;
+        // this cast just satisfies TS's stricter ArrayBufferLike/BlobPart typing.
+        const blob = new Blob([stlBinary.buffer as ArrayBuffer], { type: 'application/octet-stream' });
         const link = document.createElement('a');
         link.download = 'terrain-map.stl';
         link.href = URL.createObjectURL(blob);

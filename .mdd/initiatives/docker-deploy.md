@@ -2,8 +2,8 @@
 id: docker-deploy
 title: 3dmap2 Dockerized Deployment
 status: active
-version: 4
-hash: eec7c565
+version: 5
+hash: 7cfaec26
 created: 2026-07-09
 ---
 
@@ -38,7 +38,7 @@ route — see Known Issues). No database.
 ## Waves
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/docker-deploy-wave-1.md | 3dmap2 runs as a standalone Next.js production build in a container locally via `docker compose up`, serves the UI on localhost, and responds on `/api/health`. | planned |
+| Wave 1 | waves/docker-deploy-wave-1.md | 3dmap2 runs as a standalone Next.js production build in a container locally via `docker compose up`, serves the UI on localhost, and responds on `/api/health`. | complete |
 | Wave 2 | waves/docker-deploy-wave-2.md | Pushing to `main` or `dev-deployment` builds and pushes a tagged image (`:main`/`:dev`) to `ghcr.io/janderhungrige/3dmap` via GitHub Actions. | planned |
 | Wave 3 | waves/docker-deploy-wave-3.md | `3dmap.jeanquestenterprise.de` (port 3006, prod) and `3dmap-dev.jeanquestenterprise.de` (port 3005, dev) are live on the Hetzner server, proxied through NPM, and auto-update on push via cron + `auto-deploy.sh`. | planned |
 

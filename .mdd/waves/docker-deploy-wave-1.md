@@ -3,11 +3,11 @@ id: docker-deploy-wave-1
 title: "Wave 1: Dockerize the Next.js app"
 initiative: docker-deploy
 initiative_version: 1
-status: planned
+status: complete
 depends_on: none
 demo_state: "3dmap2 runs as a standalone Next.js production build in a container locally via docker compose up, serves the UI on localhost, and responds on /api/health."
 created: 2026-07-09
-hash: 11c08346
+hash: f4a3d9b0
 ---
 
 # Wave 1: Dockerize the Next.js app
@@ -17,12 +17,15 @@ hash: 11c08346
 `docker compose up`, serves the UI on localhost, and responds on `/api/health`.
 *(This wave is not complete until this can be manually demonstrated.)*
 
+Verified for real (2026-07-09): `docker compose up -d --build` → `GET /api/health`
+→ `{"status":"ok"}`, `GET /` → 200, clean `docker compose down`.
+
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | standalone-build-health | — | planned | — |
-| 2 | dockerfile | — | planned | standalone-build-health |
-| 3 | local-compose | — | planned | dockerfile |
+| 1 | standalone-build-health | .mdd/docs/01-standalone-build-health.md | complete | — |
+| 2 | dockerfile | .mdd/docs/02-dockerfile.md | complete | standalone-build-health |
+| 3 | local-compose | .mdd/docs/03-local-compose.md | complete | dockerfile |
 
 ### 1. standalone-build-health
 Add `output: 'standalone'` to `next.config.js` (required for a lean multi-stage
