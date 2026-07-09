@@ -1,0 +1,11 @@
+# Local development/testing stack for 3dmap2.
+# Real values go in a root .env (gitignored, never committed) — see .env.example.
+services:
+  app:
+    build: .
+    image: 3dmap2-app:local
+    container_name: 3dmap2-app
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
