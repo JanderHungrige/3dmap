@@ -303,8 +303,8 @@ export default function Home() {
                               <div>To enable usage tracking:</div>
                               <div>1. Get your Mapbox username from <a href="https://account.mapbox.com/" target="_blank" rel="noopener noreferrer" className="text-yellow-400 hover:underline">account.mapbox.com</a></div>
                               <div>2. Create a secret token with Management API access</div>
-                              <div>3. Enter credentials above and click "Update Management API Config"</div>
-                              <div>4. Click "Update Usage" button to fetch statistics</div>
+                              <div>3. Enter credentials above and click &quot;Update Management API Config&quot;</div>
+                              <div>4. Click &quot;Update Usage&quot; button to fetch statistics</div>
                               <div className="mt-2">
                                 Or view usage at: <a href="https://console.mapbox.com/" target="_blank" rel="noopener noreferrer" className="text-yellow-400 hover:underline">Mapbox Console</a>
                               </div>
@@ -583,7 +583,7 @@ export default function Home() {
               ) : (
                 <div className="flex flex-col items-center gap-4 text-gray-400">
                   <Map className="w-16 h-16" />
-                  <div>Click "Generate Rayshader Map" to render</div>
+                  <div>Click &quot;Generate Rayshader Map&quot; to render</div>
                 </div>
               )}
             </div>
@@ -596,7 +596,7 @@ export default function Home() {
                 Enter Bounding Box Coordinates
               </h2>
               <p className="text-gray-400">
-                Use the input above to specify your area of interest, then click "Generate 3D Map"
+                Use the input above to specify your area of interest, then click &quot;Generate 3D Map&quot;
               </p>
             </div>
           </div>
