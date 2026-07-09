@@ -70,23 +70,28 @@ tryCatch({
       b <- rast(dest)
       
       # Calculate height: -10000 + ((R * 256 * 256 + G * 256 + B) * 0.1)
-      # terra bands are accessed by name or index
       height <- -10000 + ((b[[1]] * 256 * 256 + b[[2]] * 256 + b[[3]]) * 0.1)
       
-      # Set extent
-      n <- 2 ^ zoom
-      lon_deg <- x / n * 360.0 - 180.0
-      lat_rad <- atan(sinh(pi * (1 - 2 * y / n)))
-      lat_deg <- lat_rad * 180.0 / pi
+      # Calculate Web Mercator Extent (EPSG:3857)
+      # Earth Radius
+      R <- 6378137
+      max_extent <- 20037508.34
       
-      lon_deg_next <- (x + 1) / n * 360.0 - 180.0
-      lat_rad_next <- atan(sinh(pi * (1 - 2 * (y + 1) / n)))
-      lat_deg_next <- lat_rad_next * 180.0 / pi
+      # Tile size in meters
+      tile_size_m <- (2 * max_extent) / (2 ^ zoom)
       
-      # Ensure correct order: xmin, xmax, ymin, ymax
-      # ymin is lat_deg_next (South), ymax is lat_deg (North)
-      ext(height) <- c(lon_deg, lon_deg_next, lat_deg_next, lat_deg)
-      crs(height) <- "EPSG:4326"
+      # X coordinates (West to East)
+      # x=0 is -max_extent
+      xmin_m <- -max_extent + (x * tile_size_m)
+      xmax_m <- -max_extent + ((x + 1) * tile_size_m)
+      
+      # Y coordinates (North to South, tile 0 is North)
+      # y=0 is +max_extent
+      ymax_m <- max_extent - (y * tile_size_m)
+      ymin_m <- max_extent - ((y + 1) * tile_size_m)
+      
+      ext(height) <- c(xmin_m, xmax_m, ymin_m, ymax_m)
+      crs(height) <- "EPSG:3857"
       
       r_list[[length(r_list) + 1]] <- height
     }
@@ -94,90 +99,67 @@ tryCatch({
   
   cat(sprintf("DEBUG: Tiles processed: %d\n", length(r_list)))
 
-  # Merge using terra
+  # Mosaic using terra - now safe because Mercator tiles have identical resolution
   if (length(r_list) > 1) {
-    # Create a SpatRasterCollection
     coll <- sprc(r_list)
-    full_raster <- merge(coll)
+    full_raster <- mosaic(coll, fun="mean")
   } else {
     full_raster <- r_list[[1]]
   }
   
-  # Crop
-  target_extent <- ext(minLon, maxLon, minLat, maxLat)
+  cat(sprintf("DEBUG: Mosaicked raster extent: %s\n", toString(ext(full_raster))))
+  
+  # Crop to bounding box
+  # Convert input Lat/Lon bbox to Web Mercator
+  # We can create a lightweight vector to transform
+  bbox_pts <- matrix(c(minLon, minLat, maxLon, maxLat), ncol=2, byrow=TRUE)
+  v <- vect(bbox_pts, crs="EPSG:4326")
+  v_proj <- project(v, "EPSG:3857")
+  target_extent <- ext(v_proj)
+  
   cropped_raster <- crop(full_raster, target_extent)
   
   cat(sprintf("DEBUG: Cropped raster dims: %d x %d\n", nrow(cropped_raster), ncol(cropped_raster)))
   
   # Convert to matrix
   elmat <- as.matrix(cropped_raster, wide=TRUE)
-  # Flip matrix to orient correctly for rayshader?
-  # rayshader expects matrix oriented ... usually correctly from raster package.
-  # terra::as.matrix with wide=TRUE returns standard R matrix.
-  # rayshader's raster_to_matrix does: t(raster::as.matrix(raster))[,nrow:1] usually.
-  # Let's use rayshader's built-in conversion if possible OR replicate it.
-  # rayshader::raster_to_matrix uses `raster` package logic.
-  # Let's manually flip:
-  # terra as.matrix gives row 1 (north) at index 1.
-  # rayshader usually wants standard matrix orientation.
-  # Let's trust rayshader's behavior on the matrix.
-  # But rayshader `raster_to_matrix` flips it: `matrix_flip = function(x) t(x[nrow(x):1,,drop=FALSE])`
-  # So we probably need to transpose and flip if we do it manually.
   
-  # Replicate rayshader::raster_to_matrix logic for terra:
-  # It transposes.
+  # Transpose and flip to match rayshader orientation from terra
   elmat <- t(elmat)
-  elmat <- elmat[, ncol(elmat):1] # Flip columns? No, flip rows?
-  # Wait, raster_to_matrix(r) -> flip(t(r))
-  # Standard R raster: rows are Y (top to bottom), cols are X.
-  # t(r) -> rows are X, cols are Y (top to bottom) ie Y decreases as col index increases
-  # flip -> reverse columns?
-  # Let's just try without manual flip first? No, rayshader needs it.
-  # Actually, rayshader might have `raster_to_matrix` that accepts terra?
-  # If not, use the manual transform:
-  # mat = as.matrix(terra_rast, wide=TRUE)
-  # return(t(mat)[, nrow(mat):1]) 
-  # wait, as.matrix(wide=TRUE) returns standard matrix: [1,1] is top-left.
-  # rayshader needs [1,1] to be ... bottom-left?
-  # rayshader documentation says: "Base R matrix ... rows run west to east, columns run south to north?"
-  # Wait. `plot_3d` expects `heightmap`.
-  # `raster_to_matrix` doc: "Converts a raster file into a matrix... to be used in rayshader."
-  # It produces a matrix where `image(mat)` looks like the map.
-  # `image()` in R expects `m[x, y]` where x is x-axis (rows), y is y-axis (cols).
-  # `as.matrix(raster, wide=TRUE)` gives `m[i, j]` where i is row (y, top-down), j is col (x, left-right).
-  # So we need to transpose: `t(m)` puts x on rows, y on text (top-down).
-  # `image` plots y bottom-up. So we need to flip the y-axis (columns of transposed matrix).
-  # Correct transform: `t(as.matrix(r, wide=TRUE))[, nrow(r):1]`
-  
-  elmat <- t(as.matrix(cropped_raster, wide=TRUE))
   elmat <- elmat[, ncol(elmat):1]
-
   
   cat(sprintf("DEBUG: Matrix dimensions: %d x %d\n", nrow(elmat), ncol(elmat)))
   
-  # Render
-  # Simple 3D plot
-  # We use a temp file for the output
+  # Calculate resolution (meters per pixel) for correct zscale
+  # In Mercator, resolution is constant per zoom
+  # res = tile_size_meters / 512 (since we use @2x tiles)
+  # tile_size_m calculated above
+  # Need to recalculate based on current zoom
+  max_extent <- 20037508.34
+  tile_size_m <- (2 * max_extent) / (2 ^ zoom)
+  resolution <- tile_size_m / 512
+  
+  # zscale should be equal to resolution (horizontal meters per unit)
+  zscale_val <- resolution
+  cat(sprintf("DEBUG: Calculated resolution/zscale: %.2f meters/pixel\n", zscale_val))
+  
+  # Render High Quality 2D Map
+  # - Use correct zscale to fix "flatness"
+  # - Add height_shade to provide color variation by elevation (fixes "green square")
+  # - Use sphere_shade for lighting
+  
   outfile <- tempfile(fileext = ".png")
   
-  # Small texture for overlay (optional, skipping for speed/error reduction now, just heightmap)
-  # But rayshader looks best with texture. 
-  # For now, let's just do a heightmap render with a default texture or just base raytrace
-  
-  # Render
-  # Switch to 2D hillshade rendering to avoid OpenGL/X11 requirements on headless system
-  # This provides a high-quality "pseudo-3D" look which is stable
-  
-  # Create a hillshade texture
   hillshade <- elmat %>%
-    sphere_shade(texture = "imhof1") %>%
-    add_shadow(ray_shade(elmat, zscale = 10, maxsearch = 300), 0.5) %>%
-    add_shadow(ambient_shade(elmat), 0)
+    sphere_shade(texture = "imhof1", zscale = zscale_val) %>%
+    add_overlay(height_shade(elmat), alphalayer = 0.5) %>%
+    add_shadow(ray_shade(elmat, zscale = zscale_val, maxsearch = 300), 0.5) %>%
+    add_shadow(ambient_shade(elmat, zscale = zscale_val), 0)
 
   # Save directly to file using save_png (part of rayshader)
   save_png(hillshade, outfile)
   
-  # Convert to base64 (RESTORED)
+  # Convert to base64
   b64 <- base64enc::base64encode(outfile)
   
   # rgl cleanup not needed for 2D

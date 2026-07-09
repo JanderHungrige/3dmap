@@ -30,6 +30,7 @@ yarn-error.log*
 
 # local logs / artifacts
 rayshader_log.txt
+Rplots.pdf
 
 # vercel
 .vercel
