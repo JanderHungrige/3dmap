@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.mdd
+.env
+.env*.local
+Rplots.pdf
+rayshader_log.txt
+README.md
+RAYSHADER_SETUP.md
+*.md
