@@ -1,7 +1,7 @@
 ---
-generated: 2026-07-09
-doc_count: 3
-connection_count: 2
+generated: 2026-07-11
+doc_count: 5
+connection_count: 5
 overlap_count: 0
 ---
 
@@ -12,7 +12,9 @@ Platform
 └── Deployment
     ├── 01-standalone-build-health  complete
     ├── 02-dockerfile               complete
-    └── 03-local-compose            complete
+    ├── 03-local-compose            complete
+    ├── 04-dev-deployment-branch    complete
+    └── 05-build-and-push-workflow  complete
 ```
 
 # Dependency Graph
@@ -27,8 +29,14 @@ graph TD
   n01["01-standalone-build-health"]:::complete
   n02["02-dockerfile"]:::complete
   n03["03-local-compose"]:::complete
+  n04["04-dev-deployment-branch"]:::complete
+  n05["05-build-and-push-workflow"]:::complete
   n02 --> n01
   n03 --> n02
+  n04 --> n01
+  n04 --> n02
+  n04 --> n03
+  n05 --> n04
 ```
 
 # Source File Overlap
