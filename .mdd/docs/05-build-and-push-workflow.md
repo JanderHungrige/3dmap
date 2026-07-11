@@ -85,7 +85,13 @@ Greenfield.
 
 ## Known Issues
 
-(none)
+- Amended in feature `06-deploy-compose-envfiles` (Wave 3): the build step gained
+  `--build-arg NEXT_PUBLIC_MAPBOX_TOKEN="${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}"` so
+  the client-side Mapbox token is inlined into the image at build time. **Requires the
+  repo secret `NEXT_PUBLIC_MAPBOX_TOKEN` to be set** (`gh secret set …`) or the
+  deployed map renders blank. The initial verification runs below predate this change
+  (built with no token) — re-verify after the secret is added if the baked token
+  matters for that run's image.
 
 ## Verification (real, not simulated)
 

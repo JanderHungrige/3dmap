@@ -3,11 +3,11 @@ id: docker-deploy-wave-3
 title: "Wave 3: Server rollout"
 initiative: docker-deploy
 initiative_version: 3
-status: planned
+status: in_progress
 depends_on: docker-deploy-wave-2
 demo_state: "3dmap.jeanquestenterprise.de (port 3006, prod) and 3dmap-dev.jeanquestenterprise.de (port 3005, dev) are live on 159.195.148.193, proxied through NPM, and auto-update on push via cron + auto-deploy.sh."
 created: 2026-07-09
-hash: 31600036
+hash: a61d90d7
 ---
 
 # Wave 3: Server rollout
@@ -19,12 +19,20 @@ hash: 31600036
 cron + `auto-deploy.sh`.
 *(This wave is not complete until this can be manually demonstrated.)*
 
+**Code-complete (2026-07-11), awaiting live rollout.** All repo-side artifacts are
+written and locally verified: the `deploy/compose.app.yml` stack ran locally on
+:3005 with a health check passing, the build-arg Mapbox-token inlining was confirmed
+in the built client bundle, and `auto-deploy.sh` parses. The live demo-state (both
+domains serving on the host, auto-updating via cron) requires the user to run
+`deploy/SERVER-SETUP.md` on `159.195.148.193` — the build session can't reach the host
+or the NPM UI. Do not mark this wave `complete` until that live rollout is confirmed.
+
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | deploy-compose-envfiles | — | planned | — |
-| 2 | auto-deploy-cron | — | planned | deploy-compose-envfiles |
-| 3 | npm-proxy-hosts | — | planned | auto-deploy-cron |
+| 1 | deploy-compose-envfiles | .mdd/docs/06-deploy-compose-envfiles.md | complete (code) | — |
+| 2 | auto-deploy-cron | .mdd/docs/07-auto-deploy-cron.md | complete (code) | deploy-compose-envfiles |
+| 3 | npm-proxy-hosts | .mdd/docs/08-npm-proxy-hosts.md | complete (code) | auto-deploy-cron |
 
 ### 1. deploy-compose-envfiles
 `deploy/compose.app.yml`: single `app` service pulling

@@ -63,9 +63,15 @@ jobs:
           IMG: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}
           TAG: ${{ steps.cfg.outputs.tag }}
           SHA: ${{ github.sha }}
+          # Public Mapbox token — inlined into the client bundle at build time (Next.js
+          # NEXT_PUBLIC_*). Add it once as a repo secret: `gh secret set NEXT_PUBLIC_MAPBOX_TOKEN`.
+          # It's a *public* token (ships to browsers by design) — URL-restrict it in Mapbox.
+          NEXT_PUBLIC_MAPBOX_TOKEN: ${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
         run: |
           set -euo pipefail
-          docker build -t "$IMG:$TAG" -t "$IMG:$SHA" .
+          docker build \
+            --build-arg NEXT_PUBLIC_MAPBOX_TOKEN="$NEXT_PUBLIC_MAPBOX_TOKEN" \
+            -t "$IMG:$TAG" -t "$IMG:$SHA" .
           docker push "$IMG:$TAG"
           docker push "$IMG:$SHA"
 
