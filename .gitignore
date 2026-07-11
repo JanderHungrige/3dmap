@@ -28,6 +28,10 @@ yarn-error.log*
 .env*.local
 .env
 
+# deploy env-files live only on the host — never commit real values (keep .example)
+deploy/.env.*
+!deploy/.env.*.example
+
 # local logs / artifacts
 rayshader_log.txt
 Rplots.pdf
