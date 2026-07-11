@@ -10,8 +10,8 @@ models: []
 test_files: []
 data_flow: greenfield
 last_synced: 2026-07-11
-status: draft
-phase: 3
+status: complete
+phase: all
 mdd_version: 11
 tags: [github-actions, ci, ghcr, docker, deployment]
 path: Platform/Deployment
@@ -20,8 +20,8 @@ satisfies_contracts:
   - from: 04-dev-deployment-branch
     function: "push to main/dev-deployment triggers build"
     when: "on every push to main or dev-deployment (excluding .mdd/**, deploy/**, **.md)"
-    status: pending
-    verified_at: ""
+    status: done
+    verified_at: "run 29155141855 (main, success, 2m2s) and run 29155151120 (dev-deployment, success) on 2026-07-11"
 security_read_sites: []
 known_issues: []
 sister_projects: ["/Users/jwh/Code/3DMap (3dmap-server, on_hold)"]
@@ -85,7 +85,14 @@ Greenfield.
 
 ## Known Issues
 
-(none yet)
+(none)
+
+## Verification (real, not simulated)
+
+- Pushed to `main` → run `29155141855`, `success`, 2m2s.
+- Merged `main` into `dev-deployment`, pushed → run `29155151120`, `success`.
+- Both tag paths (`:main` and `:dev`) confirmed working — unlike 3dmap-server's
+  equivalent feature, which only ever verified `:main`.
 
 ## Bugs
 
