@@ -1,0 +1,26 @@
+# One 3dmap2 environment, deployed from a prebuilt GHCR image and kept up to date by
+# deploy/auto-deploy.sh. Used twice on the host (159.195.148.193) — once per env, each
+# with its own --env-file:
+#
+#   docker compose --env-file deploy/.env.prod -f deploy/compose.app.yml up -d   # :3006
+#   docker compose --env-file deploy/.env.dev  -f deploy/compose.app.yml up -d   # :3005
+#
+# COMPOSE_PROJECT_NAME (set in the env-file) keeps the prod/dev stacks isolated.
+# TLS + domains are handled in front by Nginx Proxy Manager, which points each domain
+# at host:APP_PORT.
+services:
+  app:
+    image: ${REGISTRY:-ghcr.io}/${OWNER:-janderhungrige}/${IMAGE:-3dmap}:${IMAGE_TAG}
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT}:3000"
+    environment:
+      # Runtime Mapbox creds for the SERVER-side API routes (rayshader-render,
+      # fetch-mapbox-buildings, mapbox-usage — all read process.env at request time).
+      # NOTE: the CLIENT-side map token is NOT set here — NEXT_PUBLIC_* is inlined into
+      # the browser bundle at BUILD time (via the CI --build-arg / GitHub secret), so a
+      # runtime value would not reach the compiled client code. This var still helps the
+      # server routes above, so keep it in the env-file too.
+      NEXT_PUBLIC_MAPBOX_TOKEN: ${NEXT_PUBLIC_MAPBOX_TOKEN:-}
+      MAPBOX_SECRET_TOKEN: ${MAPBOX_SECRET_TOKEN:-}
+      MAPBOX_USERNAME: ${MAPBOX_USERNAME:-}

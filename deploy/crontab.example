@@ -1,0 +1,6 @@
+# 3dmap2 auto-deploy — poll GHCR every minute for both envs and roll new images.
+# Install on the host (159.195.148.193) with:  crontab -e   (paths must be absolute)
+# Assumes the repo is cloned at /opt/3dmap2 — adjust the path if you cloned elsewhere.
+#
+# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1
+# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1

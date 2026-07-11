@@ -92,6 +92,9 @@ Greenfield — no existing Dockerfile to migrate from.
 - The project had no `public/` directory; created an empty one (with `.gitkeep`) so
   the runner stage's `COPY --from=builder /app/public ./public` doesn't fail (Docker
   `COPY` errors if the source path doesn't exist — no built-in "copy if present").
+- Amended in feature `06-deploy-compose-envfiles` (Wave 3): the builder stage gained
+  `ARG NEXT_PUBLIC_MAPBOX_TOKEN` + `ENV` before `npm run build`, so the client-side
+  Mapbox token is inlined at build time. See doc 06 for the full reasoning.
 
 ## Verification (real, not simulated)
 
