@@ -1,0 +1,75 @@
+name: build-and-push
+
+# Build the 3dmap2 image and push it to GHCR on every push to the deploy branches.
+# The host (159.195.148.193, Wave 3) runs a cron-based auto-deploy.sh (same pattern
+# as BattleFuel/3dmap-server) that polls GHCR and rolls the container — this
+# workflow never SSHes into the host.
+#
+#   main            -> image tagged :main  -> prod stack on :3006
+#   dev-deployment  -> image tagged :dev   -> dev  stack on :3005
+#
+# TLS + domains are handled externally by Nginx Proxy Manager (NPM), Wave 3.
+
+on:
+  push:
+    branches: [main, dev-deployment]
+    # Only rebuild the image when something that affects it changes — not
+    # deploy config/docs/MDD planning files.
+    paths-ignore:
+      - '.mdd/**'
+      - 'deploy/**'
+      - '**.md'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-and-push-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: janderhungrige
+  IMAGE: 3dmap
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select image tag for this branch
+        id: cfg
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "tag=main" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=dev" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build with the runner's built-in BuildKit (no docker-container builder to
+      # boot, avoiding an extra moby/buildkit pull from Docker Hub).
+      - name: Build & push image
+        env:
+          DOCKER_BUILDKIT: "1"
+          IMG: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}
+          TAG: ${{ steps.cfg.outputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker build -t "$IMG:$TAG" -t "$IMG:$SHA" .
+          docker push "$IMG:$TAG"
+          docker push "$IMG:$SHA"
+
+      - name: Summary
+        run: |
+          echo "Pushed :${{ steps.cfg.outputs.tag }} to ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}." >> "$GITHUB_STEP_SUMMARY"
+          echo "deploy/auto-deploy.sh on 159.195.148.193 (Wave 3) will pull and roll it on its next tick." >> "$GITHUB_STEP_SUMMARY"
