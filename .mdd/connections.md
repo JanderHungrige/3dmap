@@ -1,8 +1,8 @@
 ---
-generated: 2026-07-11
-doc_count: 8
-connection_count: 10
-overlap_count: 0
+generated: 2026-08-03
+doc_count: 12
+connection_count: 14
+overlap_count: 7
 ---
 
 # Path Tree
@@ -18,6 +18,14 @@ Platform
     ├── 06-deploy-compose-envfiles  complete
     ├── 07-auto-deploy-cron         complete
     └── 08-npm-proxy-hosts          complete
+Terrain
+├── Filtering
+│   ├── 09-fast-hampel-filter     complete
+│   └── 11-terrain-filter-worker  complete
+├── Pipeline
+│   └── 10-memoized-terrain-pipeline  complete
+└── Rendering
+    └── 12-renderer-runtime-tuning  complete
 ```
 
 # Dependency Graph
@@ -28,7 +36,6 @@ graph TD
   classDef in_progress fill:#ffaa00,color:#000
   classDef draft fill:#888,color:#fff
   classDef deprecated fill:#555,color:#aaa
-
   n01["01-standalone-build-health"]:::complete
   n02["02-dockerfile"]:::complete
   n03["03-local-compose"]:::complete
@@ -37,22 +44,37 @@ graph TD
   n06["06-deploy-compose-envfiles"]:::complete
   n07["07-auto-deploy-cron"]:::complete
   n08["08-npm-proxy-hosts"]:::complete
-  n02 --> n01
-  n03 --> n02
-  n04 --> n01
-  n04 --> n02
-  n04 --> n03
-  n05 --> n04
-  n06 --> n02
-  n06 --> n05
-  n07 --> n06
-  n08 --> n07
+  n09["09-fast-hampel-filter"]:::complete
+  n11["11-terrain-filter-worker"]:::complete
+  n10["10-memoized-terrain-pipeline"]:::complete
+  n12["12-renderer-runtime-tuning"]:::complete
+  n01 --> n02
+  n02 --> n03
+  n01 --> n04
+  n02 --> n04
+  n03 --> n04
+  n04 --> n05
+  n02 --> n06
+  n05 --> n06
+  n06 --> n07
+  n07 --> n08
+  n09 --> n11
+  n10 --> n11
+  n09 --> n10
+  n10 --> n12
 ```
 
 # Source File Overlap
 
-- `Dockerfile` — 02-dockerfile, 06-deploy-compose-envfiles (build-arg amendment)
-- `.github/workflows/deploy.yml` — 05-build-and-push-workflow, 06-deploy-compose-envfiles (build-arg amendment)
+| Source file | Docs |
+|-------------|------|
+| `.github/workflows/deploy.yml` | 05-build-and-push-workflow, 06-deploy-compose-envfiles |
+| `Dockerfile` | 02-dockerfile, 06-deploy-compose-envfiles |
+| `components/CanvasControls.tsx` | 01-standalone-build-health, 12-renderer-runtime-tuning |
+| `components/CityscapeMap.tsx` | 11-terrain-filter-worker, 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning |
+| `components/MapCanvas.tsx` | 11-terrain-filter-worker, 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning |
+| `lib/terrainFilters.ts` | 09-fast-hampel-filter, 11-terrain-filter-worker |
+| `lib/useTerrainData.ts` | 11-terrain-filter-worker, 10-memoized-terrain-pipeline |
 
 # Warnings
 

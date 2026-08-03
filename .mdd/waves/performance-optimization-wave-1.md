@@ -3,11 +3,11 @@ id: performance-optimization-wave-1
 title: "Wave 1: Terrain pipeline & filter performance"
 initiative: performance-optimization
 initiative_version: 1
-status: complete
+status: in_progress
 depends_on: none
 demo_state: "Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is >=10x faster with byte-identical output — all confirmed by before/after measurements."
 created: 2026-08-03
-hash: 5e5721ea
+hash: f2e5dc04
 ---
 
 # Wave 1: Terrain pipeline & filter performance
