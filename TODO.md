@@ -71,17 +71,13 @@ Extract the shared terrain pipeline into a hook. Worth doing right after
 
 ## Docs / deploy loose ends
 
-### 7. Add the README screenshot image
-`README.md` references `docs/images/3d-terrain-demo.png`, which is not committed yet —
-the image link is currently broken on GitHub.
-
-### 8. Sync `deploy/SERVER-SETUP.md` with what actually worked
+### 7. Sync `deploy/SERVER-SETUP.md` with what actually worked
 The runbook still shows the original `crontab -e` instructions. Live rollout proved the
 cron must run under **root's** crontab (the deploy user is not in the `docker` group)
 with a `sleep 45` offset so its GHCR pulls don't collide with the sibling projects'
 cron ticks (which fire at :00 and :30). `README.md` already documents the corrected
 version — the runbook should match.
 
-### 9. Close out `docker-deploy` Wave 3
+### 8. Close out `docker-deploy` Wave 3
 Both domains are live and the map renders, so the Wave 3 demo-state is met. The wave is
 still marked `in_progress` pending a formal close-out (and then the initiative itself).
