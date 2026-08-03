@@ -3,11 +3,11 @@ id: performance-optimization-wave-1
 title: "Wave 1: Terrain pipeline & filter performance"
 initiative: performance-optimization
 initiative_version: 1
-status: planned
+status: in_progress
 depends_on: none
 demo_state: "Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is >=10x faster with byte-identical output — all confirmed by before/after measurements."
 created: 2026-08-03
-hash: 6fd95b51
+hash: 926ef57d
 ---
 
 # Wave 1: Terrain pipeline & filter performance
@@ -36,7 +36,7 @@ feature; record real numbers in each feature doc's Verification section.
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | fast-hampel-filter | — | planned | — |
+| 1 | fast-hampel-filter | .mdd/docs/09-fast-hampel-filter.md | complete | — |
 | 2 | memoized-terrain-pipeline | — | planned | — |
 | 3 | terrain-filter-worker | — | planned | fast-hampel-filter, memoized-terrain-pipeline |
 | 4 | renderer-runtime-tuning | — | planned | memoized-terrain-pipeline |
