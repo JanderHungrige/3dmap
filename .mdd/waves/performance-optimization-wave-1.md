@@ -7,7 +7,7 @@ status: in_progress
 depends_on: none
 demo_state: "Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is >=10x faster with byte-identical output — all confirmed by before/after measurements."
 created: 2026-08-03
-hash: 926ef57d
+hash: db9a606b
 ---
 
 # Wave 1: Terrain pipeline & filter performance
@@ -37,7 +37,7 @@ feature; record real numbers in each feature doc's Verification section.
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
 | 1 | fast-hampel-filter | .mdd/docs/09-fast-hampel-filter.md | complete | — |
-| 2 | memoized-terrain-pipeline | — | planned | — |
+| 2 | memoized-terrain-pipeline | .mdd/docs/10-memoized-terrain-pipeline.md | complete | — |
 | 3 | terrain-filter-worker | — | planned | fast-hampel-filter, memoized-terrain-pipeline |
 | 4 | renderer-runtime-tuning | — | planned | memoized-terrain-pipeline |
 
