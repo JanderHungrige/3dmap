@@ -1,83 +1,19 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, PerspectiveCamera, useTexture, Plane } from '@react-three/drei';
+import { useEffect, useRef } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoundingBox } from '@/lib/tileUtils';
-import { stitchTiles } from '@/lib/tileStitcher';
-import { getTilesForBoundingBox, calculateZoomLevel } from '@/lib/tileUtils';
-import { FilterMethod, applyTerrainFilter } from '@/lib/terrainFilters';
+import { FilterMethod } from '@/lib/terrainFilters';
+import { heatmapColorCss } from '@/lib/heatmapTexture';
+import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
 import { CanvasControls } from './CanvasControls';
-
-/**
- * Generate a heatmap texture from elevation data (red = high, blue = low)
- */
-function generateHeatmapTexture(
-  terrainImageData: ImageData,
-  width: number,
-  height: number,
-  minElevation: number,
-  maxElevation: number
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d')!;
-  const imageData = ctx.createImageData(width, height);
-
-  const elevationRange = maxElevation - minElevation;
-  const data = terrainImageData.data;
-
-  for (let i = 0; i < width * height; i++) {
-    const idx = i * 4;
-    const r = data[idx];
-    const g = data[idx + 1];
-    const b = data[idx + 2];
-
-    // Convert RGB to elevation
-    const elevation = -10000 + ((r * 256 * 256 + g * 256 + b) * 0.1);
-
-    // Normalize to 0-1 range
-    const normalized = elevationRange > 0
-      ? (elevation - minElevation) / elevationRange
-      : 0.5;
-
-    // Clamp to 0-1
-    const clamped = Math.max(0, Math.min(1, normalized));
-
-    // Red (high) to Blue (low) gradient
-    // At 0 (low): blue (0, 0, 255)
-    // At 0.5: cyan/green (0, 255, 255)
-    // At 1 (high): red (255, 0, 0)
-    let red, green, blue;
-    if (clamped < 0.5) {
-      // Blue to Cyan (0 -> 0.5)
-      const t = clamped * 2;
-      red = 0;
-      green = Math.round(255 * t);
-      blue = 255;
-    } else {
-      // Cyan to Yellow to Red (0.5 -> 1.0)
-      const t = (clamped - 0.5) * 2;
-      red = Math.round(255 * t);
-      green = Math.round(255 * (1 - t));
-      blue = 0;
-    }
-
-    imageData.data[idx] = red;
-    imageData.data[idx + 1] = green;
-    imageData.data[idx + 2] = blue;
-    imageData.data[idx + 3] = 255; // Alpha
-  }
-
-  ctx.putImageData(imageData, 0, 0);
-  return canvas;
-}
+import { TerrainFilterStatus } from './TerrainFilterStatus';
 
 interface MapCanvasProps {
   bbox: BoundingBox | null;
-  textureType: 'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap';
+  textureType: TextureType;
   heightExaggeration: number;
   autoRotate: boolean;
   meshResolution: 128 | 256 | 512 | 1024;
@@ -127,31 +63,22 @@ function TerrainMesh({
   textureType,
   heightExaggeration,
   meshResolution,
-  filterMethod,
   useRealScale,
   mapTexture,
   heatmapTexture,
-  terrainImageData,
-  terrainWidth,
-  terrainHeight,
-  minElevation,
-  maxElevation,
+  filteredTerrain,
 }: {
   bbox: BoundingBox;
-  textureType: 'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap';
+  textureType: TextureType;
   heightExaggeration: number;
   meshResolution: 128 | 256 | 512 | 1024;
-  filterMethod: FilterMethod;
   useRealScale: boolean;
   mapTexture: THREE.Texture | null;
   heatmapTexture: THREE.Texture | null;
-  terrainImageData: ImageData | null;
-  minElevation: number;
-  maxElevation: number;
-  terrainWidth: number;
-  terrainHeight: number;
+  filteredTerrain: FilteredTerrain | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const invalidate = useThree((state) => state.invalidate);
 
   // Calculate plane dimensions based on bounding box (approximate)
   const lonDiff = bbox.maxLon - bbox.minLon;
@@ -166,15 +93,12 @@ function TerrainMesh({
     bbox.minLon, avgLat,
     bbox.maxLon, avgLat
   );
-  const verticalDistanceMeters = calculateDistanceMeters(
-    bbox.minLon, bbox.minLat,
-    bbox.minLon, bbox.maxLat
-  );
 
   // Create geometry dynamically based on resolution
-  const geometryRef = useRef<THREE.PlaneGeometry>(
-    new THREE.PlaneGeometry(planeWidth, planeHeight, meshResolution, meshResolution)
-  );
+  // Null-initialised on purpose: `useRef(new THREE.PlaneGeometry(...))` evaluates
+  // its argument on *every* render and throws the result away, allocating up to
+  // ~1M vertices per render. The effect below owns creation.
+  const geometryRef = useRef<THREE.PlaneGeometry | null>(null);
 
   // Recreate geometry when resolution changes
   useEffect(() => {
@@ -192,33 +116,28 @@ function TerrainMesh({
     if (meshRef.current) {
       meshRef.current.geometry = geometryRef.current;
     }
-  }, [meshResolution, planeWidth, planeHeight]);
 
-  // True vertex displacement using ImageData pixel sampling with artifact filtering
+    // frameloop is "demand": nothing repaints unless we ask.
+    invalidate();
+  }, [meshResolution, planeWidth, planeHeight, invalidate]);
+
+  // True vertex displacement. The filtered heightmap arrives ready-made from
+  // useTerrainData, so this effect only ever does vertex maths — a height-slider
+  // drag re-runs the loop below and nothing else.
   useEffect(() => {
-    if (!meshRef.current || !terrainImageData || !geometryRef.current) return;
+    if (!meshRef.current || !filteredTerrain || !geometryRef.current) return;
 
     const geometry = geometryRef.current;
     const positions = geometry.attributes.position.array as Float32Array;
     const segments = meshResolution;
 
-    // Apply artifact filtering to terrain data
-    const filteredHeights = applyTerrainFilter(
-      terrainImageData,
-      terrainWidth,
-      terrainHeight,
-      filterMethod
-    );
-
-    // Find min/max elevation from filtered heights
-    let minElev = Infinity;
-    let maxElev = -Infinity;
-
-    for (let i = 0; i < filteredHeights.length; i++) {
-      const elevation = filteredHeights[i];
-      if (elevation < minElev) minElev = elevation;
-      if (elevation > maxElev) maxElev = elevation;
-    }
+    const {
+      heights: filteredHeights,
+      width: terrainWidth,
+      height: terrainHeight,
+      minElevation: minElev,
+      maxElevation: maxElev,
+    } = filteredTerrain;
 
     const elevationRange = maxElev - minElev;
 
@@ -244,24 +163,7 @@ function TerrainMesh({
         : 0.01;
     }
 
-    console.log('Elevation stats:', {
-      minElevation: minElev.toFixed(2),
-      maxElevation: maxElev.toFixed(2),
-      elevationRange: elevationRange.toFixed(2),
-      baseScale: baseScale.toFixed(6),
-      horizontalDistanceMeters: horizontalDistanceMeters.toFixed(2),
-      verticalDistanceMeters: verticalDistanceMeters.toFixed(2),
-      horizontalScaleFactor: useRealScale && horizontalDistanceMeters > 0 ? (planeWidth / horizontalDistanceMeters).toFixed(6) : 'N/A',
-      useRealScale,
-      heightExaggeration,
-      meshResolution,
-      filterMethod
-    });
-
     // Apply true vertex displacement using filtered heights with bilinear sampling
-    let appliedMin = Infinity;
-    let appliedMax = -Infinity;
-
     // Helper function to sample filtered height at pixel coordinates
     const sampleHeight = (x: number, y: number): number => {
       const px = Math.max(0, Math.min(Math.floor(x), terrainWidth - 1));
@@ -308,29 +210,27 @@ function TerrainMesh({
         elevation = elevationMeters * baseScale * heightExaggeration;
       } else {
         // Normalized scale: offset from minimum elevation
-        const normalizedElevation = elevationMeters - minElevation;
+        const normalizedElevation = elevationMeters - minElev;
         elevation = normalizedElevation * baseScale * heightExaggeration;
       }
 
       positions[i * 3 + 2] = elevation;
-
-      if (elevation < appliedMin) appliedMin = elevation;
-      if (elevation > appliedMax) appliedMax = elevation;
     }
 
     geometry.attributes.position.needsUpdate = true;
     geometry.computeVertexNormals(); // Crucial for proper lighting/shadows
     geometry.computeBoundingBox();
 
-    console.log('Applied vertex displacement:', {
-      appliedMin: appliedMin.toFixed(4),
-      appliedMax: appliedMax.toFixed(4),
-      range: (appliedMax - appliedMin).toFixed(4),
-      vertices: positions.length / 3,
-      filterMethod,
-      useRealScale
-    });
-  }, [terrainImageData, heightExaggeration, terrainWidth, terrainHeight, planeWidth, meshResolution, filterMethod, useRealScale]);
+    invalidate();
+  }, [
+    filteredTerrain,
+    heightExaggeration,
+    planeWidth,
+    meshResolution,
+    useRealScale,
+    horizontalDistanceMeters,
+    invalidate,
+  ]);
 
   const texture = textureType === 'heatmap'
     ? heatmapTexture
@@ -341,13 +241,18 @@ function TerrainMesh({
     texture.wrapT = THREE.RepeatWrapping;
   }
 
+  // A swapped texture is not a React render the demand loop knows about.
+  useEffect(() => {
+    invalidate();
+  }, [texture, invalidate]);
+
   return (
     <mesh
       ref={meshRef}
       rotation={[-Math.PI / 2, 0, 0]}
       receiveShadow
       castShadow
-      geometry={geometryRef.current}
+      geometry={geometryRef.current ?? undefined}
       userData={{ isTerrain: true }}
     >
       <meshStandardMaterial
@@ -362,7 +267,7 @@ function TerrainMesh({
 
 // Component to reset camera when scale changes
 function CameraReset({ useRealScale }: { useRealScale: boolean }) {
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const prevScaleRef = useRef(useRealScale);
 
   useEffect(() => {
@@ -371,8 +276,9 @@ function CameraReset({ useRealScale }: { useRealScale: boolean }) {
       camera.position.set(0, 8, 8);
       camera.lookAt(0, 0, 0);
       prevScaleRef.current = useRealScale;
+      invalidate();
     }
-  }, [useRealScale, camera]);
+  }, [useRealScale, camera, invalidate]);
 
   return null;
 }
@@ -389,158 +295,30 @@ export default function MapCanvas({
   onLoadingChange,
   onExportReady,
 }: MapCanvasProps) {
-  const [mapTexture, setMapTexture] = useState<THREE.Texture | null>(null);
-  const [heatmapTexture, setHeatmapTexture] = useState<THREE.Texture | null>(null);
-  const [terrainImageData, setTerrainImageData] = useState<ImageData | null>(null);
-  const [minElevation, setMinElevation] = useState(0);
-  const [maxElevation, setMaxElevation] = useState(0);
-  const [textureWidth, setTextureWidth] = useState(0);
-  const [textureHeight, setTextureHeight] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
-    if (!bbox) return;
-
-    const loadTiles = async () => {
-      onLoadingChange(true);
-      const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
-
-      if (!token) {
-        console.error('Mapbox token not found');
-        onLoadingChange(false);
-        return;
-      }
-
-      try {
-        const zoom = calculateZoomLevel(bbox);
-        const tiles = getTilesForBoundingBox(bbox, zoom);
-
-        // Load visual texture if not heatmap
-        if (textureType !== 'heatmap') {
-          try {
-            const result = await stitchTiles(tiles, bbox, textureType, token);
-            const texture = new THREE.Texture(result.canvas);
-            texture.needsUpdate = true;
-            setMapTexture(texture);
-            if (textureType === 'satellite') { // Store dims from satellite for fallback
-              setTextureWidth(result.canvas.width);
-              setTextureHeight(result.canvas.height);
-            }
-          } catch (err) {
-            console.error("Error loading visual tiles", err);
-          }
-        }
-
-        // Load terrain-rgb for vertex displacement (store ImageData directly)
-        const terrainResult = await stitchTiles(tiles, bbox, 'terrain-rgb', token);
-        if (terrainResult.imageData) {
-          setTerrainImageData(terrainResult.imageData);
-
-          // Use terrain dims if visual texture didn't set them (e.g. heatmap mode)
-          if (textureType === 'heatmap' || !textureWidth) {
-            setTextureWidth(terrainResult.imageData.width);
-            setTextureHeight(terrainResult.imageData.height);
-          }
-
-          // Calculate min/max elevation for heatmap
-          const { applyTerrainFilter } = await import('@/lib/terrainFilters');
-          const filteredHeights = applyTerrainFilter(
-            terrainResult.imageData,
-            terrainResult.imageData.width,
-            terrainResult.imageData.height,
-            filterMethod
-          );
-
-          let min = Infinity;
-          let max = -Infinity;
-          for (let i = 0; i < filteredHeights.length; i++) {
-            if (filteredHeights[i] < min) min = filteredHeights[i];
-            if (filteredHeights[i] > max) max = filteredHeights[i];
-          }
-          setMinElevation(min);
-          setMaxElevation(max);
-
-          // Generate heatmap texture
-          const heatmapCanvas = generateHeatmapTexture(
-            terrainResult.imageData,
-            terrainResult.imageData.width,
-            terrainResult.imageData.height,
-            min,
-            max
-          );
-          const heatmapTexture = new THREE.Texture(heatmapCanvas);
-          heatmapTexture.needsUpdate = true;
-          setHeatmapTexture(heatmapTexture);
-        }
-
-        onLoadingChange(false);
-      } catch (error) {
-        console.error('Error loading tiles:', error);
-        onLoadingChange(false);
-      }
-    };
-
-    loadTiles();
-  }, [bbox, onLoadingChange, filterMethod, textureType]);
-
-  // Regenerate heatmap when filter method or terrain data changes
-  useEffect(() => {
-    if (terrainImageData && textureWidth > 0 && textureHeight > 0) {
-      const { applyTerrainFilter } = require('@/lib/terrainFilters');
-      const filteredHeights = applyTerrainFilter(
-        terrainImageData,
-        textureWidth,
-        textureHeight,
-        filterMethod
-      );
-
-      let min = Infinity;
-      let max = -Infinity;
-      for (let i = 0; i < filteredHeights.length; i++) {
-        if (filteredHeights[i] < min) min = filteredHeights[i];
-        if (filteredHeights[i] > max) max = filteredHeights[i];
-      }
-      setMinElevation(min);
-      setMaxElevation(max);
-
-      // Regenerate heatmap texture
-      const heatmapCanvas = generateHeatmapTexture(
-        terrainImageData,
-        textureWidth,
-        textureHeight,
-        min,
-        max
-      );
-      const heatmapTexture = new THREE.Texture(heatmapCanvas);
-      heatmapTexture.needsUpdate = true;
-      setHeatmapTexture(heatmapTexture);
-    }
-  }, [terrainImageData, textureWidth, textureHeight, filterMethod]);
+  // One hook owns tile loading and filtering for both canvases. Terrain-RGB is
+  // keyed on bbox alone, the visual texture on bbox + textureType, and the
+  // filtered heightmap on the terrain data + filterMethod — so switching map
+  // style no longer re-downloads terrain or re-runs the filter.
+  const {
+    terrainImageData,
+    filteredTerrain,
+    minElevation,
+    maxElevation,
+    mapTexture,
+    heatmapTexture,
+    filterProgress,
+    filterError,
+  } = useTerrainData({ bbox, textureType, filterMethod, onLoadingChange });
 
   return (
     <div className="w-full h-full relative">
+      <TerrainFilterStatus progress={filterProgress} error={filterError} />
       {/* Heatmap Legend */}
       {textureType === 'heatmap' && terrainImageData && (() => {
         const elevationRange = maxElevation - minElevation;
         const numIntervals = 7; // Reduced from 9 to fit without scrolling
-
-        // Generate color for a given normalized elevation (0-1)
-        const getColor = (normalized: number): string => {
-          const clamped = Math.max(0, Math.min(1, normalized));
-          let red, green, blue;
-          if (clamped < 0.5) {
-            const t = clamped * 2;
-            red = 0;
-            green = Math.round(255 * t);
-            blue = 255;
-          } else {
-            const t = (clamped - 0.5) * 2;
-            red = Math.round(255 * t);
-            green = Math.round(255 * (1 - t));
-            blue = 0;
-          }
-          return `rgb(${red}, ${green}, ${blue})`;
-        };
 
         // Generate elevation intervals (quartiles and key points) - reversed order (highest first)
         const intervals = Array.from({ length: numIntervals }, (_, i) => {
@@ -550,7 +328,7 @@ export default function MapCanvas({
           return {
             elevation,
             normalized,
-            color: getColor(normalized),
+            color: heatmapColorCss(normalized),
             isKeyPoint: i === 0 || i === Math.floor(numIntervals / 2) || i === numIntervals - 1
           };
         }).reverse(); // Reverse to show highest first
@@ -654,7 +432,8 @@ export default function MapCanvas({
       <Canvas
         ref={canvasRef}
         shadows
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        frameloop={autoRotate ? 'always' : 'demand'}
+        gl={{ antialias: true }}
         className="bg-gradient-to-b from-black via-gray-900 to-black"
       >
         <PerspectiveCamera makeDefault position={[0, 8, 8]} fov={50} />
@@ -678,15 +457,10 @@ export default function MapCanvas({
               textureType={textureType}
               heightExaggeration={heightExaggeration}
               meshResolution={meshResolution}
-              filterMethod={filterMethod}
               useRealScale={useRealScale}
               mapTexture={mapTexture}
               heatmapTexture={heatmapTexture}
-              terrainImageData={terrainImageData}
-              terrainWidth={textureWidth}
-              terrainHeight={textureHeight}
-              minElevation={minElevation}
-              maxElevation={maxElevation}
+              filteredTerrain={filteredTerrain}
             />
             <CanvasControls onExportReady={onExportReady} />
           </>

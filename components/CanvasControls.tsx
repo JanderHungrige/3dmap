@@ -18,24 +18,37 @@ interface CanvasControlsProps {
 }
 
 export function CanvasControls({ onExportReady }: CanvasControlsProps) {
-  const { gl, scene } = useThree();
+  const { gl, scene, camera } = useThree();
 
   useEffect(() => {
-    const exportAsJPEG = () => {
-      const dataURL = gl.domElement.toDataURL('image/jpeg', 0.95);
+    /**
+     * Read the framebuffer on demand.
+     *
+     * The canvas used to be created with `preserveDrawingBuffer: true`, which makes
+     * the driver retain the backbuffer after every single frame just so a
+     * `toDataURL()` that may never come can read it. Instead we render explicitly
+     * and read back in the *same* task, before the browser clears the buffer — which
+     * is the only requirement `toDataURL` actually has.
+     */
+    const captureDataURL = (type: string, quality?: number): string => {
+      gl.render(scene, camera);
+      return gl.domElement.toDataURL(type, quality);
+    };
+
+    const download = (dataURL: string, filename: string) => {
       const link = document.createElement('a');
-      link.download = 'terrain-map.jpg';
+      link.download = filename;
       link.href = dataURL;
       link.click();
     };
 
+    const exportAsJPEG = () => {
+      download(captureDataURL('image/jpeg', 0.95), 'terrain-map.jpg');
+    };
+
     const exportAsPNG = () => {
       // PNG is lossless - no compression artifacts, perfect for maps with sharp lines and text
-      const dataURL = gl.domElement.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.download = 'terrain-map.png';
-      link.href = dataURL;
-      link.click();
+      download(captureDataURL('image/png'), 'terrain-map.png');
     };
 
     const exportAsGLB = async () => {
@@ -162,7 +175,7 @@ export function CanvasControls({ onExportReady }: CanvasControlsProps) {
       exportSTL: exportAsSTL,
       exportSVG: exportAsSVG,
     });
-  }, [gl, scene, onExportReady]);
+  }, [gl, scene, camera, onExportReady]);
 
   return null;
 }

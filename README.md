@@ -1,5 +1,7 @@
 # 3D Terrain Map Generator
 
+<img width="1330" height="753" alt="image" src="https://github.com/user-attachments/assets/293d6a79-c8b1-4739-8840-eb96a2cbcbea" />
+
 A Next.js application that generates photorealistic 3D terrain maps based on GPS coordinates. Input a bounding box, and the app renders a 3D mesh of that area with interchangeable textures (Satellite vs. Map Data).
 
 ## Features
@@ -178,6 +180,125 @@ The slider allows you to adjust terrain visibility without changing the underlyi
 │   └── tileStitcher.ts   # Tile fetching and stitching
 └── package.json
 ```
+
+## Server Deployment
+
+Production deployment runs on a shared Hetzner host (`159.195.148.193`, alongside other
+projects) using the same pattern as its sibling apps: a prebuilt image on GitHub
+Container Registry (GHCR), one Docker Compose stack per environment, and a host cron job
+(`deploy/auto-deploy.sh`) that polls GHCR and rolls new images. TLS + domains are handled
+by Nginx Proxy Manager (NPM).
+
+| Env  | Branch           | Image tag | Host port | Domain                              |
+|------|------------------|-----------|-----------|-------------------------------------|
+| prod | `main`           | `:main`   | 3006      | `3dmap.jeanquestenterprise.de`      |
+| dev  | `dev-deployment` | `:dev`    | 3005      | `3dmap-dev.jeanquestenterprise.de`  |
+
+Pushing to `main` or `dev-deployment` triggers `.github/workflows/deploy.yml`, which
+builds the `Dockerfile` and pushes `ghcr.io/janderhungrige/3dmap:<tag>`. The host cron
+picks up the new image within ~1 minute. The canonical step-by-step runbook lives in
+[`deploy/SERVER-SETUP.md`](deploy/SERVER-SETUP.md); the essentials are below.
+
+### The Mapbox token (build-time, not runtime)
+
+Next.js inlines `NEXT_PUBLIC_*` variables into the **client bundle at build time**, so
+the map token must be present when the image is built in CI — a runtime container env var
+does **not** reach the compiled browser code (the map would render blank). It is therefore
+passed as a Docker `--build-arg` sourced from a GitHub Actions secret:
+
+```bash
+# One-time, from a machine with `gh` authenticated (paste the PUBLIC pk.… token):
+gh secret set NEXT_PUBLIC_MAPBOX_TOKEN --repo JanderHungrige/3dmap
+```
+
+After setting or changing the secret, re-run CI so the images rebuild with it baked in:
+
+```bash
+gh run rerun --repo JanderHungrige/3dmap $(gh run list --repo JanderHungrige/3dmap -b main -L 1 --json databaseId -q '.[0].databaseId')
+gh run rerun --repo JanderHungrige/3dmap $(gh run list --repo JanderHungrige/3dmap -b dev-deployment -L 1 --json databaseId -q '.[0].databaseId')
+```
+
+URL-restrict this public token in the Mapbox dashboard to the two domains above — it ships
+in the client bundle by design. (The runtime `MAPBOX_SECRET_TOKEN` / `MAPBOX_USERNAME` are
+server-side only, for the `/api/*` routes, and are supplied via the host env-files.)
+
+### First-time host setup
+
+```bash
+ssh <user>@159.195.148.193
+sudo mkdir -p /opt/3dmap2 && sudo chown "$USER" /opt/3dmap2
+git clone https://github.com/JanderHungrige/3dmap.git /opt/3dmap2
+cd /opt/3dmap2
+
+# Log in to GHCR once for private pulls (host-wide — skip if already done for a sibling app):
+echo <GITHUB_PAT_with_read:packages> | docker login ghcr.io -u JanderHungrige --password-stdin
+
+# Create the env-files (gitignored) and fill in the Mapbox values for the server routes:
+cp deploy/.env.prod.example deploy/.env.prod   # then edit
+cp deploy/.env.dev.example  deploy/.env.dev    # then edit
+```
+
+### Bring the stacks up
+
+```bash
+docker compose --env-file deploy/.env.prod -f deploy/compose.app.yml up -d   # :3006
+docker compose --env-file deploy/.env.dev  -f deploy/compose.app.yml up -d   # :3005
+
+curl -s http://localhost:3006/api/health && echo   # -> {"status":"ok"}
+curl -s http://localhost:3005/api/health && echo   # -> {"status":"ok"}
+```
+
+> **Note — containerd pull race:** on a shared host, two image pulls hitting the registry
+> at the same instant can corrupt the containerd content store
+> (`failed commit on ref … no such file or directory`). If a pull fails this way, just
+> retry it; if it persists, `sudo systemctl restart docker` then retry.
+
+### Auto-deploy cron
+
+The cron runs under **root's** crontab (matching the sibling apps — the deploy user isn't
+in the `docker` group), with a `sleep 45` offset so 3dmap2's pulls don't collide with the
+other projects' cron ticks (which run at :00 and :30):
+
+```bash
+sudo touch /var/log/3dmap2-deploy.log && sudo chown "$USER" /var/log/3dmap2-deploy.log
+( sudo crontab -l 2>/dev/null | grep -v 3dmap2; \
+  echo '* * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1'; \
+  echo '* * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1' \
+) | sudo crontab -
+```
+
+Verify it's ticking cleanly (no `permission denied`):
+
+```bash
+sudo tail -n 20 -f /var/log/3dmap2-deploy.log
+```
+
+To roll the latest images immediately instead of waiting for the next tick:
+
+```bash
+sudo bash -c 'cd /opt/3dmap2 && ./deploy/auto-deploy.sh deploy/.env.prod && ./deploy/auto-deploy.sh deploy/.env.dev'
+```
+
+### Nginx Proxy Manager
+
+In the NPM admin UI, add two Proxy Hosts:
+
+- `3dmap.jeanquestenterprise.de` → `http` → `127.0.0.1:3006` (prod)
+- `3dmap-dev.jeanquestenterprise.de` → `http` → `127.0.0.1:3005` (dev)
+
+Enable **Block Common Exploits** and, on the SSL tab, request/attach a certificate and
+**Force SSL**. WebSocket support is not required. Confirm DNS resolves to the host
+(`dig +short 3dmap.jeanquestenterprise.de`), then verify end-to-end:
+
+```bash
+curl -s https://3dmap.jeanquestenterprise.de/api/health && echo
+```
+
+### Updating later
+
+Push to `main` (prod) or `dev-deployment` (dev) — CI builds and pushes the image, and the
+host cron rolls it within a minute. For a new Mapbox token, update the GitHub secret, re-run
+CI (see above), and update the host env-files for the server routes.
 
 ## License
 

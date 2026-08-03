@@ -1,0 +1,83 @@
+# TODO / Backlog
+
+Deferred work, roughly in priority order. Items here are **not** planned in detail —
+promote one to an MDD wave (`/mdd plan-wave …`) when picking it up.
+
+Active work lives in `.mdd/initiatives/` — currently
+[`performance-optimization`](.mdd/initiatives/performance-optimization.md) Wave 1
+(terrain pipeline + filter speed).
+
+---
+
+## Performance
+
+### 1. Buildings overhaul (cityscape mode) — biggest remaining perf win
+Every building is rendered as its own `<mesh>` with a freshly-constructed
+`THREE.ExtrudeGeometry` and its own material, created **inline during render** and
+never disposed (`components/CityscapeMap.tsx:457-476`, mapped at `:685`).
+
+Consequences: thousands of draw calls per frame (doubled by shadow casting); all
+building geometry is re-extruded on **every** re-render; discarded geometries leak
+GPU memory over time.
+
+Fix: memoize on the building data, merge geometries into a few batched meshes
+(`BufferGeometryUtils.mergeGeometries`) or use `InstancedMesh`, share one material,
+and dispose properly on unmount/change. Expect thousands of draw calls → a handful.
+
+*Deferred because:* cityscape-only and a substantially bigger refactor than Wave 1.
+Promote to Wave 2 if cityscape is the mode that actually gets used.
+
+### 2. Server-side buildings caching — the one genuinely server-bound item
+`app/api/fetch-mapbox-buildings/route.ts` fetches and parses vector tiles, then clips
+every polygon with Turf, on **every** request with no cache and no cap on feature
+count. This runs on the Hetzner host, which is weaker than a dev laptop — so this is
+the place where server CPU genuinely matters.
+
+Fix: cache responses keyed by bounding box (in-memory LRU, or Next's route cache /
+`revalidate`), and cap or simplify feature count for very large bboxes.
+
+### 3. Quality/performance knobs (changes visual output — discuss first)
+Each of these trades fidelity for speed, so they need a decision rather than a silent
+change:
+- Cap `dpr` (~1.5) on the R3F canvases.
+- Reduce shadow maps from 2048² to 1024², or drop shadow casting on the terrain mesh.
+- Fetch `@1x` tiles instead of `@2x`: `lib/tileStitcher.ts` requests 1024 px tiles and
+  then draws them at 512 px (`:24`, `:65`) — 4× the bandwidth and decode cost for
+  pixels that are thrown away.
+- Adaptive mesh resolution (drop resolution while orbiting, restore when idle).
+
+---
+
+## Correctness / maintenance
+
+### 4. Rayshader render route is a placeholder
+`app/api/rayshader-render/route.ts` returns fake SVGs and hardcodes a local-machine R
+path (`/Users/jwh/miniconda3/envs/3dmap/bin/Rscript`) that cannot exist on the server.
+Making it real needs an R runtime plus `rgl`/mesa/OpenGL system libs — likely a
+separate container (see `RAYSHADER_SETUP.md`, options 2/3), i.e. its own initiative.
+
+### 5. Dependency vulnerabilities
+`npm audit` reports 16 vulnerabilities (7 moderate, 8 high, 1 critical) in the existing
+tree. Not touched during the deploy work because `npm audit fix --force` can be
+breaking. Needs a deliberate pass with the build re-verified afterwards.
+
+### 6. `MapCanvas.tsx` / `CityscapeMap.tsx` duplication
+The two components repeat tile loading, filtering, heatmap generation and displacement
+logic almost verbatim (~700 and ~860 lines, both over the 300-line project limit).
+Extract the shared terrain pipeline into a hook. Worth doing right after
+`performance-optimization` Wave 1, so the fixes don't get duplicated further.
+
+---
+
+## Docs / deploy loose ends
+
+### 7. Sync `deploy/SERVER-SETUP.md` with what actually worked
+The runbook still shows the original `crontab -e` instructions. Live rollout proved the
+cron must run under **root's** crontab (the deploy user is not in the `docker` group)
+with a `sleep 45` offset so its GHCR pulls don't collide with the sibling projects'
+cron ticks (which fire at :00 and :30). `README.md` already documents the corrected
+version — the runbook should match.
+
+### 8. Close out `docker-deploy` Wave 3
+Both domains are live and the map renders, so the Wave 3 demo-state is met. The wave is
+still marked `in_progress` pending a formal close-out (and then the initiative itself).
