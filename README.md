@@ -1,6 +1,5 @@
 # 3D Terrain Map Generator
 
-![3D Terrain Map Generator rendering satellite-textured terrain with 3D buildings](docs/images/3d-terrain-demo.png)
 <img width="1330" height="753" alt="image" src="https://github.com/user-attachments/assets/293d6a79-c8b1-4739-8840-eb96a2cbcbea" />
 
 A Next.js application that generates photorealistic 3D terrain maps based on GPS coordinates. Input a bounding box, and the app renders a 3D mesh of that area with interchangeable textures (Satellite vs. Map Data).
