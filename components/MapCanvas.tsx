@@ -78,6 +78,7 @@ function TerrainMesh({
   filteredTerrain: FilteredTerrain | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const invalidate = useThree((state) => state.invalidate);
 
   // Calculate plane dimensions based on bounding box (approximate)
   const lonDiff = bbox.maxLon - bbox.minLon;
@@ -94,9 +95,10 @@ function TerrainMesh({
   );
 
   // Create geometry dynamically based on resolution
-  const geometryRef = useRef<THREE.PlaneGeometry>(
-    new THREE.PlaneGeometry(planeWidth, planeHeight, meshResolution, meshResolution)
-  );
+  // Null-initialised on purpose: `useRef(new THREE.PlaneGeometry(...))` evaluates
+  // its argument on *every* render and throws the result away, allocating up to
+  // ~1M vertices per render. The effect below owns creation.
+  const geometryRef = useRef<THREE.PlaneGeometry | null>(null);
 
   // Recreate geometry when resolution changes
   useEffect(() => {
@@ -114,7 +116,10 @@ function TerrainMesh({
     if (meshRef.current) {
       meshRef.current.geometry = geometryRef.current;
     }
-  }, [meshResolution, planeWidth, planeHeight]);
+
+    // frameloop is "demand": nothing repaints unless we ask.
+    invalidate();
+  }, [meshResolution, planeWidth, planeHeight, invalidate]);
 
   // True vertex displacement. The filtered heightmap arrives ready-made from
   // useTerrainData, so this effect only ever does vertex maths — a height-slider
@@ -215,6 +220,8 @@ function TerrainMesh({
     geometry.attributes.position.needsUpdate = true;
     geometry.computeVertexNormals(); // Crucial for proper lighting/shadows
     geometry.computeBoundingBox();
+
+    invalidate();
   }, [
     filteredTerrain,
     heightExaggeration,
@@ -222,6 +229,7 @@ function TerrainMesh({
     meshResolution,
     useRealScale,
     horizontalDistanceMeters,
+    invalidate,
   ]);
 
   const texture = textureType === 'heatmap'
@@ -233,13 +241,18 @@ function TerrainMesh({
     texture.wrapT = THREE.RepeatWrapping;
   }
 
+  // A swapped texture is not a React render the demand loop knows about.
+  useEffect(() => {
+    invalidate();
+  }, [texture, invalidate]);
+
   return (
     <mesh
       ref={meshRef}
       rotation={[-Math.PI / 2, 0, 0]}
       receiveShadow
       castShadow
-      geometry={geometryRef.current}
+      geometry={geometryRef.current ?? undefined}
       userData={{ isTerrain: true }}
     >
       <meshStandardMaterial
@@ -254,7 +267,7 @@ function TerrainMesh({
 
 // Component to reset camera when scale changes
 function CameraReset({ useRealScale }: { useRealScale: boolean }) {
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const prevScaleRef = useRef(useRealScale);
 
   useEffect(() => {
@@ -263,8 +276,9 @@ function CameraReset({ useRealScale }: { useRealScale: boolean }) {
       camera.position.set(0, 8, 8);
       camera.lookAt(0, 0, 0);
       prevScaleRef.current = useRealScale;
+      invalidate();
     }
-  }, [useRealScale, camera]);
+  }, [useRealScale, camera, invalidate]);
 
   return null;
 }
@@ -418,7 +432,8 @@ export default function MapCanvas({
       <Canvas
         ref={canvasRef}
         shadows
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        frameloop={autoRotate ? 'always' : 'demand'}
+        gl={{ antialias: true }}
         className="bg-gradient-to-b from-black via-gray-900 to-black"
       >
         <PerspectiveCamera makeDefault position={[0, 8, 8]} fov={50} />

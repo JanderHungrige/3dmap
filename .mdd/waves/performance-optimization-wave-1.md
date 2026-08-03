@@ -3,11 +3,11 @@ id: performance-optimization-wave-1
 title: "Wave 1: Terrain pipeline & filter performance"
 initiative: performance-optimization
 initiative_version: 1
-status: in_progress
+status: complete
 depends_on: none
 demo_state: "Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is >=10x faster with byte-identical output — all confirmed by before/after measurements."
 created: 2026-08-03
-hash: 069b553a
+hash: 5e5721ea
 ---
 
 # Wave 1: Terrain pipeline & filter performance
@@ -39,7 +39,7 @@ feature; record real numbers in each feature doc's Verification section.
 | 1 | fast-hampel-filter | .mdd/docs/09-fast-hampel-filter.md | complete | — |
 | 2 | memoized-terrain-pipeline | .mdd/docs/10-memoized-terrain-pipeline.md | complete | — |
 | 3 | terrain-filter-worker | .mdd/docs/11-terrain-filter-worker.md | complete | fast-hampel-filter, memoized-terrain-pipeline |
-| 4 | renderer-runtime-tuning | — | planned | memoized-terrain-pipeline |
+| 4 | renderer-runtime-tuning | .mdd/docs/12-renderer-runtime-tuning.md | complete | memoized-terrain-pipeline |
 
 ### 1. fast-hampel-filter
 Rewrite `applyHampelFilter` in `lib/terrainFilters.ts` for speed with **identical

@@ -14,7 +14,8 @@ source_files:
   - components/CityscapeMap.tsx
 routes: []
 models: []
-test_files: []
+test_files:
+  - lib/__tests__/useFilteredTerrain.test.tsx
 data_flow: reads-existing
 last_synced: 2026-08-03
 status: complete
@@ -26,6 +27,9 @@ integration_contracts: []
 satisfies_contracts: []
 security_read_sites: []
 known_issues:
+  - "The original browser measurement of the height-slider claim was invalid (Leva's
+    number input was never actually committed). Corrected in this doc and replaced with
+    a rendering test; see the Correction section."
   - "CityscapeMap.tsx is still 722 lines (was 864), over the 300-line project limit.
     The remaining bulk is building extrusion and deck.gl camera sync, untouched by this
     feature."
@@ -118,12 +122,28 @@ plus a `resource` observer counting `terrain-rgb` tile requests.
 | Action | terrain-RGB requests | long tasks (main-thread blocks) |
 |--------|----------------------|---------------------------------|
 | Switch style Satellite → Streets | **0** | **none** |
-| 10 successive height-exaggeration changes (1.0 → 3.0) | **0** | **none** |
 | Change filter method (control) | 0 | 179 ms, 162 ms |
 
-The last row is the control: changing something the heightmap *does* depend on still
+The second row is the control: changing something the heightmap *does* depend on still
 does the work, which proves the memo is live rather than silently dead. Before this
-change, the first two rows would each have re-downloaded terrain and re-run the filter.
+change, the first row would have re-downloaded terrain and re-run the filter.
+
+### Correction — the height-slider claim
+
+This doc originally also reported "10 successive height-exaggeration changes → 0 filter
+runs" from the same browser session. **That measurement was invalid and has been
+removed.** The Leva number input was being driven by injecting a value with the native
+setter, which updates the input's DOM text but does not commit to Leva's store — the
+slider fill stayed at zero width throughout, and later attempts used values outside
+Leva's `min: 1, max: 5` range, which Leva rejects outright. The height exaggeration
+never actually changed, so counting zero filter runs proved nothing.
+
+The claim itself is correct, and is now asserted where it cannot rot —
+`lib/__tests__/useFilteredTerrain.test.tsx` renders the hook and re-renders it nine
+times with a changing display prop, asserting the filter ran exactly **once**, plus
+that it *does* re-run when `filterMethod` or the terrain data changes. jsdom has no
+`Worker`, so the hook takes its synchronous path and every filter run is a countable
+call. Added while building doc 12, which is where the bad measurement surfaced.
 
 Both rendering modes were exercised: the 3D map (style switch confirmed visually — new
 texture, identical silhouette) and Cityscape (`POST /api/fetch-mapbox-buildings` → 200,

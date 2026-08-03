@@ -92,6 +92,7 @@ function TerrainMesh({
   filteredTerrain: FilteredTerrain | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const invalidate = useThree((state) => state.invalidate);
 
   const lonDiff = bbox.maxLon - bbox.minLon;
   const latDiff = bbox.maxLat - bbox.minLat;
@@ -104,9 +105,10 @@ function TerrainMesh({
     bbox.maxLon, avgLat
   );
 
-  const geometryRef = useRef<THREE.PlaneGeometry>(
-    new THREE.PlaneGeometry(planeWidth, planeHeight, meshResolution, meshResolution)
-  );
+  // Null-initialised on purpose: `useRef(new THREE.PlaneGeometry(...))` evaluates
+  // its argument on *every* render and throws the result away, allocating up to
+  // ~1M vertices per render. The effect below owns creation.
+  const geometryRef = useRef<THREE.PlaneGeometry | null>(null);
 
   useEffect(() => {
     if (geometryRef.current) {
@@ -122,7 +124,10 @@ function TerrainMesh({
     if (meshRef.current) {
       meshRef.current.geometry = geometryRef.current;
     }
-  }, [meshResolution, planeWidth, planeHeight]);
+
+    // frameloop is "demand": nothing repaints unless we ask.
+    invalidate();
+  }, [meshResolution, planeWidth, planeHeight, invalidate]);
 
   // Vertex maths only — the filtered heightmap is computed once by useTerrainData
   // and reused, so height-slider drags never re-filter.
@@ -205,6 +210,8 @@ function TerrainMesh({
     geometry.attributes.position.needsUpdate = true;
     geometry.computeVertexNormals();
     geometry.computeBoundingBox();
+
+    invalidate();
   }, [
     filteredTerrain,
     heightExaggeration,
@@ -212,6 +219,7 @@ function TerrainMesh({
     meshResolution,
     useRealScale,
     horizontalDistanceMeters,
+    invalidate,
   ]);
 
   const texture = textureType === 'heatmap'
@@ -223,13 +231,18 @@ function TerrainMesh({
     texture.wrapT = THREE.RepeatWrapping;
   }
 
+  // A swapped texture is not a React render the demand loop knows about.
+  useEffect(() => {
+    invalidate();
+  }, [texture, invalidate]);
+
   return (
     <mesh
       ref={meshRef}
       rotation={[-Math.PI / 2, 0, 0]}
       receiveShadow
       castShadow
-      geometry={geometryRef.current}
+      geometry={geometryRef.current ?? undefined}
       userData={{ isTerrain: true }}
     >
       <meshStandardMaterial
@@ -514,7 +527,8 @@ export default function CityscapeMap({
       <Canvas
         ref={canvasRef}
         shadows
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        frameloop={autoRotate ? 'always' : 'demand'}
+        gl={{ antialias: true }}
         className="bg-gradient-to-b from-black via-gray-900 to-black"
         style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
       >
