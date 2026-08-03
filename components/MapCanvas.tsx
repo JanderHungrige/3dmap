@@ -9,6 +9,7 @@ import { FilterMethod } from '@/lib/terrainFilters';
 import { heatmapColorCss } from '@/lib/heatmapTexture';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
 import { CanvasControls } from './CanvasControls';
+import { TerrainFilterStatus } from './TerrainFilterStatus';
 
 interface MapCanvasProps {
   bbox: BoundingBox | null;
@@ -293,10 +294,13 @@ export default function MapCanvas({
     maxElevation,
     mapTexture,
     heatmapTexture,
+    filterProgress,
+    filterError,
   } = useTerrainData({ bbox, textureType, filterMethod, onLoadingChange });
 
   return (
     <div className="w-full h-full relative">
+      <TerrainFilterStatus progress={filterProgress} error={filterError} />
       {/* Heatmap Legend */}
       {textureType === 'heatmap' && terrainImageData && (() => {
         const elevationRange = maxElevation - minElevation;

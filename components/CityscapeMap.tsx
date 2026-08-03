@@ -8,6 +8,7 @@ import { BoundingBox } from '@/lib/tileUtils';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
 import { CanvasControls } from './CanvasControls';
+import { TerrainFilterStatus } from './TerrainFilterStatus';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 
 /**
@@ -459,6 +460,8 @@ export default function CityscapeMap({
     maxElevation,
     mapTexture,
     heatmapTexture,
+    filterProgress,
+    filterError,
   } = useTerrainData({ bbox, textureType, filterMethod, onLoadingChange });
 
 
@@ -506,6 +509,7 @@ export default function CityscapeMap({
 
   return (
     <div className="w-full h-full relative">
+      <TerrainFilterStatus progress={filterProgress} error={filterError} />
       {/* R3F Canvas - Terrain Rendering */}
       <Canvas
         ref={canvasRef}

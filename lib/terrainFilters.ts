@@ -4,6 +4,15 @@
 
 export type FilterMethod = 'none' | 'capping' | 'median';
 
+/**
+ * Called during filtering with the number of image rows completed. Used by the
+ * terrain filter worker to report real progress instead of an indefinite spinner.
+ */
+export type FilterProgress = (rowsDone: number, rowsTotal: number) => void;
+
+/** Rows between progress callbacks — small enough to feel live, rare enough to be free. */
+const PROGRESS_ROW_BATCH = 64;
+
 export const MAX_SPIKE_HEIGHT = 3500; // meters - reasonable maximum elevation
 export const ABSOLUTE_MAX_HEIGHT = 8000; // Hard cap for extreme outliers (pre-filter safety)
 export const HAMPEL_THRESHOLD_MULTIPLIER = 3.0; // k value for Hampel filter (standard robust threshold)
@@ -152,7 +161,8 @@ function gather5x5(
 export function applyHampelFilter(
   imageData: ImageData,
   width: number,
-  height: number
+  height: number,
+  onProgress?: FilterProgress
 ): Float32Array {
   // First, decode all heights (with absolute max cap applied)
   const heights = new Float32Array(width * height);
@@ -205,8 +215,11 @@ export function applyHampelFilter(
       // For boundary pixels with insufficient samples (<9), keep original value
       // (they're already capped by ABSOLUTE_MAX_HEIGHT during decoding)
     }
+
+    if (onProgress && (y + 1) % PROGRESS_ROW_BATCH === 0) onProgress(y + 1, height);
   }
 
+  onProgress?.(height, height);
   return filtered;
 }
 
@@ -239,17 +252,25 @@ export function applyTerrainFilter(
   imageData: ImageData,
   width: number,
   height: number,
-  filterMethod: FilterMethod
+  filterMethod: FilterMethod,
+  onProgress?: FilterProgress
 ): Float32Array {
   switch (filterMethod) {
-    case 'capping':
-      return applyCappingFilter(imageData, width, height);
+    case 'capping': {
+      // Single linear pass — reporting mid-way progress would be noise.
+      const result = applyCappingFilter(imageData, width, height);
+      onProgress?.(height, height);
+      return result;
+    }
     case 'median':
       // 'median' now maps to Hampel filter for backward compatibility
-      return applyHampelFilter(imageData, width, height);
+      return applyHampelFilter(imageData, width, height, onProgress);
     case 'none':
-    default:
-      return applyNoFilter(imageData, width, height);
+    default: {
+      const result = applyNoFilter(imageData, width, height);
+      onProgress?.(height, height);
+      return result;
+    }
   }
 }
 

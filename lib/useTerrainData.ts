@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BoundingBox, getTilesForBoundingBox, calculateZoomLevel } from './tileUtils';
 import { stitchTiles } from './tileStitcher';
-import { FilterMethod, applyTerrainFilter } from './terrainFilters';
+import { FilterMethod } from './terrainFilters';
 import { generateHeatmapTexture } from './heatmapTexture';
+import { useFilteredTerrain, FilteredTerrain } from './useFilteredTerrain';
 
 export type TextureType =
   | 'satellite'
@@ -13,15 +14,6 @@ export type TextureType =
   | 'satellite-streets'
   | 'streets'
   | 'heatmap';
-
-/** The filtered heightmap plus everything derived from it, kept together so they cannot drift. */
-export interface FilteredTerrain {
-  heights: Float32Array;
-  width: number;
-  height: number;
-  minElevation: number;
-  maxElevation: number;
-}
 
 export interface TerrainData {
   terrainImageData: ImageData | null;
@@ -32,6 +24,10 @@ export interface TerrainData {
   maxElevation: number;
   mapTexture: THREE.Texture | null;
   heatmapTexture: THREE.Texture | null;
+  /** 0..1 while the filter is running in the worker, null when idle. */
+  filterProgress: number | null;
+  /** Set when filtering failed; the caller is expected to surface it. */
+  filterError: string | null;
 }
 
 /**
@@ -65,7 +61,6 @@ export function useTerrainData({
 }): TerrainData {
   const [terrainImageData, setTerrainImageData] = useState<ImageData | null>(null);
   const [mapTexture, setMapTexture] = useState<THREE.Texture | null>(null);
-  const [filteredTerrain, setFilteredTerrain] = useState<FilteredTerrain | null>(null);
 
   // Loading is reported by two independent async loads; count them so one
   // finishing early cannot clear the indicator while the other is still running.
@@ -173,46 +168,14 @@ export function useTerrainData({
     };
   }, [bbox, textureType, beginLoad, endLoad]);
 
-  // --- Filtered heightmap: depends on terrain data + filter method ----------
-  // Deliberately NOT on heightExaggeration / useRealScale / textureType.
-  useEffect(() => {
-    if (!terrainImageData) {
-      setFilteredTerrain(null);
-      return;
-    }
+  // Filtering runs in a Web Worker — see useFilteredTerrain.
+  const { filteredTerrain, filterProgress, filterError } = useFilteredTerrain(
+    terrainImageData,
+    filterMethod,
+    beginLoad,
+    endLoad
+  );
 
-    const width = terrainImageData.width;
-    const height = terrainImageData.height;
-
-    try {
-      const started = performance.now();
-      const heights = applyTerrainFilter(terrainImageData, width, height, filterMethod);
-      if (process.env.NODE_ENV !== 'production') {
-        // Deliberate: this is the one line that makes "did the filter run again?"
-        // answerable from the browser console. Every appearance is one full pass.
-        console.debug(
-          `[terrain] filter "${filterMethod}" ${width}x${height} — ` +
-            `${(performance.now() - started).toFixed(0)} ms`
-        );
-      }
-
-      let minElevation = Infinity;
-      let maxElevation = -Infinity;
-      for (let i = 0; i < heights.length; i++) {
-        const h = heights[i];
-        if (h < minElevation) minElevation = h;
-        if (h > maxElevation) maxElevation = h;
-      }
-
-      setFilteredTerrain({ heights, width, height, minElevation, maxElevation });
-    } catch (error) {
-      console.error(
-        `Error filtering terrain (${width}x${height}, method "${filterMethod}")`,
-        error
-      );
-      setFilteredTerrain(null);
-    }
-  }, [terrainImageData, filterMethod]);
 
   const minElevation = filteredTerrain?.minElevation ?? 0;
   const maxElevation = filteredTerrain?.maxElevation ?? 0;
@@ -244,5 +207,9 @@ export function useTerrainData({
     maxElevation,
     mapTexture,
     heatmapTexture,
+    filterProgress,
+    filterError,
   };
 }
+
+export type { FilteredTerrain };
