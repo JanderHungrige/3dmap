@@ -7,7 +7,7 @@ status: in_progress
 depends_on: performance-optimization-wave-1
 demo_state: "A dense city bbox (Lower Manhattan, ~10,500 buildings) renders in cityscape mode with fewer than 20 draw calls per frame instead of ~21,000, orbits smoothly, and re-renders of the scene (filter change, height slider, progress ticks) rebuild no building geometry at all — with the rendered image unchanged from today."
 created: 2026-08-04
-hash: 7f0004f1
+hash: 90de6961
 ---
 
 # Wave 2: Cityscape buildings overhaul
@@ -61,7 +61,7 @@ same way, and read `gl.info.render.calls` in the browser for the live figure.
 |---|---------|-----|--------|------------|
 | 1 | building-geometry-builder | .mdd/docs/13-building-geometry-builder.md | complete | — |
 | 2 | merged-buildings-mesh | .mdd/docs/14-merged-buildings-mesh.md | complete | building-geometry-builder |
-| 3 | building-lifecycle-and-disposal | — | planned | merged-buildings-mesh |
+| 3 | building-lifecycle-and-disposal | .mdd/docs/15-building-lifecycle-and-disposal.md | complete | merged-buildings-mesh |
 
 ### 1. building-geometry-builder
 Extract the per-building geometry construction out of the `Building` React component

@@ -32,6 +32,10 @@ export function Buildings(props: MergedBuildingsInput) {
     []
   );
 
+  // The shared material outlives every geometry rebuild, so it is only released when
+  // the cityscape itself goes away.
+  useEffect(() => () => material.dispose(), [material]);
+
   const chunks = useMergedBuildings(props);
 
   // frameloop is "demand" (Wave 1): swapped geometry is not a repaint on its own.
