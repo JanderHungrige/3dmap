@@ -2,8 +2,8 @@
 id: performance-optimization
 title: 3dmap2 Render Performance Optimization
 status: active
-version: 1
-hash: ce495441
+version: 2
+hash: 0d9984d5
 created: 2026-08-03
 ---
 
@@ -73,6 +73,8 @@ recomputation problems.
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
 | Wave 1 | waves/performance-optimization-wave-1.md | Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is ≥10× faster with byte-identical output — all confirmed by before/after measurements. | complete |
+| Wave 2 | waves/performance-optimization-wave-2.md | A dense city bbox (Lower Manhattan, ~10,500 buildings) renders in cityscape mode with fewer than 20 draw calls per frame instead of ~21,000, orbits smoothly, and re-renders of the scene (filter change, height slider, progress ticks) rebuild no building geometry at all — with the rendered image unchanged from today. | complete |
 
-Further work (buildings overhaul, server-side caching, quality knobs) is tracked in
-`TODO.md` at the repo root and will be promoted to waves as it is picked up.
+Further work (server-side buildings caching, quality knobs) is tracked in `TODO.md` at
+the repo root and will be promoted to waves as it is picked up. The buildings overhaul
+was promoted to Wave 2 on 2026-08-04.

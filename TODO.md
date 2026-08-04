@@ -4,14 +4,20 @@ Deferred work, roughly in priority order. Items here are **not** planned in deta
 promote one to an MDD wave (`/mdd plan-wave …`) when picking it up.
 
 Active work lives in `.mdd/initiatives/` — currently
-[`performance-optimization`](.mdd/initiatives/performance-optimization.md) Wave 1
-(terrain pipeline + filter speed).
+[`performance-optimization`](.mdd/initiatives/performance-optimization.md): Wave 1
+(terrain pipeline + filter speed) is complete and live on dev; Wave 2 (cityscape
+buildings overhaul) is planned.
 
 ---
 
 ## Performance
 
-### 1. Buildings overhaul (cityscape mode) — biggest remaining perf win
+### 1. Buildings overhaul (cityscape mode) — PROMOTED to Wave 2 (2026-08-04)
+> Now planned in
+> [`performance-optimization-wave-2`](.mdd/waves/performance-optimization-wave-2.md).
+> Measured baseline: Lower Manhattan = 10,540 buildings, 324,708 triangles,
+> **21,080 draw calls/frame**. Kept here for context until that wave lands.
+
 Every building is rendered as its own `<mesh>` with a freshly-constructed
 `THREE.ExtrudeGeometry` and its own material, created **inline during render** and
 never disposed (`components/CityscapeMap.tsx:457-476`, mapped at `:685`).
@@ -24,8 +30,8 @@ Fix: memoize on the building data, merge geometries into a few batched meshes
 (`BufferGeometryUtils.mergeGeometries`) or use `InstancedMesh`, share one material,
 and dispose properly on unmount/change. Expect thousands of draw calls → a handful.
 
-*Deferred because:* cityscape-only and a substantially bigger refactor than Wave 1.
-Promote to Wave 2 if cityscape is the mode that actually gets used.
+*No longer deferred:* the user confirmed on 2026-08-03, after Wave 1 went live on dev,
+that cityscape mode is still computation-heavy.
 
 ### 2. Server-side buildings caching — the one genuinely server-bound item
 `app/api/fetch-mapbox-buildings/route.ts` fetches and parses vector tiles, then clips
@@ -61,11 +67,12 @@ separate container (see `RAYSHADER_SETUP.md`, options 2/3), i.e. its own initiat
 tree. Not touched during the deploy work because `npm audit fix --force` can be
 breaking. Needs a deliberate pass with the build re-verified afterwards.
 
-### 6. `MapCanvas.tsx` / `CityscapeMap.tsx` duplication
-The two components repeat tile loading, filtering, heatmap generation and displacement
-logic almost verbatim (~700 and ~860 lines, both over the 300-line project limit).
-Extract the shared terrain pipeline into a hook. Worth doing right after
-`performance-optimization` Wave 1, so the fixes don't get duplicated further.
+### 6. `MapCanvas.tsx` / `CityscapeMap.tsx` duplication — mostly DONE in Wave 1
+The shared terrain pipeline was extracted into `lib/useTerrainData.ts` +
+`lib/useFilteredTerrain.ts` (doc 10), and `generateHeatmapTexture` into
+`lib/heatmapTexture.ts`. MapCanvas is now 467 lines. **`CityscapeMap.tsx` is still 722
+lines**, over the 300-line project limit — the remaining bulk is building extrusion
+(Wave 2 moves it to `lib/buildingGeometry.ts`) and deck.gl camera sync.
 
 ---
 
