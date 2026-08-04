@@ -2,11 +2,12 @@
 
 import { useControls, button } from 'leva';
 import { FilterMethod } from '@/lib/terrainFilters';
+import type { TextureType } from '@/lib/useTerrainData';
 import { useState } from 'react';
 
 interface ControlsPanelProps {
-  textureType: 'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap';
-  onTextureChange: (type: 'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap') => void;
+  textureType: TextureType;
+  onTextureChange: (type: TextureType) => void;
   heightExaggeration: number;
   onHeightChange: (height: number) => void;
   autoRotate: boolean;
@@ -83,8 +84,9 @@ export default function ControlsPanel({
         'Satellite (Hybrid)': 'satellite-streets',
         'Streets': 'streets',
         'Elevation Heatmap': 'heatmap',
+        'No Texture (Grey Model)': 'none',
       },
-      onChange: (value) => onTextureChange(value as 'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap'),
+      onChange: (value) => onTextureChange(value as TextureType),
     },
     'Mesh Resolution': {
       value: meshResolution,

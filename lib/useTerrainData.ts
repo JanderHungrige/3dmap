@@ -13,7 +13,9 @@ export type TextureType =
   | 'satellite-v9'
   | 'satellite-streets'
   | 'streets'
-  | 'heatmap';
+  | 'heatmap'
+  /** Grey model: no texture is fetched and none is mapped onto the mesh. */
+  | 'none';
 
 export interface TerrainData {
   terrainImageData: ImageData | null;
@@ -123,7 +125,8 @@ export function useTerrainData({
 
   // --- Visual texture: depends on bbox + textureType ------------------------
   useEffect(() => {
-    if (!bbox || textureType === 'heatmap') return;
+    // Modes that show no map texture must not fetch one.
+    if (!bbox || textureType === 'heatmap' || textureType === 'none') return;
 
     const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
     if (!token) {

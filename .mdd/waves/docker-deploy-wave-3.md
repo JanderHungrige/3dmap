@@ -3,11 +3,11 @@ id: docker-deploy-wave-3
 title: "Wave 3: Server rollout"
 initiative: docker-deploy
 initiative_version: 3
-status: in_progress
+status: complete
 depends_on: docker-deploy-wave-2
 demo_state: "3dmap.jeanquestenterprise.de (port 3006, prod) and 3dmap-dev.jeanquestenterprise.de (port 3005, dev) are live on 159.195.148.193, proxied through NPM, and auto-update on push via cron + auto-deploy.sh."
 created: 2026-07-09
-hash: a61d90d7
+hash: 3cd73c0b
 ---
 
 # Wave 3: Server rollout
@@ -19,13 +19,25 @@ hash: a61d90d7
 cron + `auto-deploy.sh`.
 *(This wave is not complete until this can be manually demonstrated.)*
 
-**Code-complete (2026-07-11), awaiting live rollout.** All repo-side artifacts are
-written and locally verified: the `deploy/compose.app.yml` stack ran locally on
-:3005 with a health check passing, the build-arg Mapbox-token inlining was confirmed
-in the built client bundle, and `auto-deploy.sh` parses. The live demo-state (both
-domains serving on the host, auto-updating via cron) requires the user to run
-`deploy/SERVER-SETUP.md` on `159.195.148.193` — the build session can't reach the host
-or the NPM UI. Do not mark this wave `complete` until that live rollout is confirmed.
+**Verified live (2026-08-04).** Both environments answer `{"status":"ok"}` on
+`/api/health` over TLS:
+
+| Environment | URL | Port | Health |
+|-------------|-----|------|--------|
+| dev  | `3dmap-dev.jeanquestenterprise.de` | 3005 | `200` |
+| prod | `3dmap.jeanquestenterprise.de`     | 3006 | `200` |
+
+The cron + `auto-deploy.sh` half of the demo-state was demonstrated end to end by the
+`performance-optimization` waves: a push to `dev-deployment` produced GHCR `:dev`, and
+the host rolled the container on its own — the served bundle hash changed from
+`page-19137100184baed0.js` to `page-8807d185eb1fae9a.js` at 07:49 UTC with no manual
+step. Prod now serves that same bundle, so the `main` → `:main` → prod path is
+confirmed too.
+
+Original close-out condition (kept for the record): "the live demo-state requires the
+user to run `deploy/SERVER-SETUP.md` on `159.195.148.193` — the build session can't
+reach the host or the NPM UI." That rollout was done by the user and confirmed
+2026-08-04.
 
 ## Features
 | # | Feature | Doc | Status | Depends on |
