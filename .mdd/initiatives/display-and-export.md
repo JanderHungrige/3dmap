@@ -3,7 +3,7 @@ id: display-and-export
 title: 3dmap2 Display Modes & Printable Export
 status: active
 version: 1
-hash: 48c507c9
+hash: 2df4508e
 created: 2026-08-04
 ---
 
@@ -82,9 +82,18 @@ buildings. It is a visualisation format, not a print format.
 
 ## Waves
 
+Split into one wave per feature so each lands, gets verified on dev and is closed on its
+own rather than as a three-feature batch.
+
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/display-and-export-wave-1.md | Selecting "No Texture" shows a grey model with the height profile and fetches no map tiles; exporting STL produces a watertight solid — terrain only from *Generate 3D Map*, terrain plus buildings from *Generate Cityscape* — at a stated size in millimetres. | planned |
+| Wave 1 | waves/display-and-export-wave-1.md | Selecting "No Texture (Grey Model)" renders terrain and buildings as a plain grey model whose relief is readable from shading alone, fetches zero map tiles, and leaves the terrain heightmap untouched. | planned |
+| Wave 2 | waves/display-and-export-wave-2.md | `npm run print:sample` writes an STL from real terrain that opens in a slicer as one closed solid — zero boundary edges, zero non-manifold edges — at the requested millimetre size, with a base, and with buildings included when supplied. | planned |
+| Wave 3 | waves/display-and-export-wave-3.md | Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only from *Generate 3D Map*, terrain plus buildings from *Generate Cityscape* — and re-loading the file confirms zero boundary edges. | planned |
 
-Further work (the open questions above, plus the existing `TODO.md` backlog) will be
+Wave 1 is independent of the other two. Wave 3 depends on Wave 2; Wave 2 deliberately
+carries a CLI demo-state (`npm run print:sample`) rather than being declared
+undemonstrable, so the solid can be opened in a real slicer before any UI work.
+
+Further work (the deferred items above, plus the existing `TODO.md` backlog) will be
 promoted to waves as it is picked up.
