@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { ExternalLink, Map, Loader2, Eye, EyeOff, Info, Settings } from 'lucide-react';
+import type { TextureType } from '@/lib/useTerrainData';
 import MapCanvas from '@/components/MapCanvas';
 import CityscapeMap from '@/components/CityscapeMap';
 import ControlsPanel from '@/components/ControlsPanel';
@@ -15,7 +16,7 @@ export default function Home() {
   const [rayshaderImage, setRayshaderImage] = useState<string | null>(null);
   const [rayshaderLoading, setRayshaderLoading] = useState(false);
   const [rayshaderError, setRayshaderError] = useState<string | null>(null);
-  const [textureType, setTextureType] = useState<'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap'>('satellite');
+  const [textureType, setTextureType] = useState<TextureType>('satellite');
   const [heightExaggeration, setHeightExaggeration] = useState(1);
   const [autoRotate, setAutoRotate] = useState(true);
   const [meshResolution, setMeshResolution] = useState<128 | 256 | 512 | 1024>(256);

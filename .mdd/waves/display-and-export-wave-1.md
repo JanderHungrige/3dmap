@@ -3,11 +3,11 @@ id: display-and-export-wave-1
 title: "Wave 1: No-texture grey model mode"
 initiative: display-and-export
 initiative_version: 1
-status: planned
+status: in_progress
 depends_on: none
 demo_state: "Selecting \"No Texture (Grey Model)\" renders terrain and buildings as a plain grey model whose relief is readable from shading alone, fetches zero map tiles, and leaves the terrain heightmap untouched."
 created: 2026-08-04
-hash: 5f29ef5c
+hash: 9336f222
 ---
 
 # Wave 1: No-texture grey model mode
@@ -36,7 +36,7 @@ that marks each filter pass.
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | no-texture-mode | — | planned | — |
+| 1 | no-texture-mode | .mdd/docs/16-no-texture-mode.md | complete | — |
 
 ### 1. no-texture-mode
 Add `'none'` to the `TextureType` union in `lib/useTerrainData.ts` and surface it in
