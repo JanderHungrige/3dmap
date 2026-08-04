@@ -1,9 +1,11 @@
 ---
 id: performance-optimization
 title: 3dmap2 Render Performance Optimization
-status: active
+status: complete
 version: 2
-hash: 8beacd55
+last_synced: 2026-08-04
+mdd_version: 11
+hash: 554aa4e6
 created: 2026-08-03
 ---
 
@@ -73,8 +75,13 @@ recomputation problems.
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
 | Wave 1 | waves/performance-optimization-wave-1.md | Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is ≥10× faster with byte-identical output — all confirmed by before/after measurements. | complete |
-| Wave 2 | waves/performance-optimization-wave-2.md | A dense city bbox (Lower Manhattan, ~10,500 buildings) renders in cityscape mode with fewer than 20 draw calls per frame instead of ~21,000, orbits smoothly, and re-renders of the scene (filter change, height slider, progress ticks) rebuild no building geometry at all — with the rendered image unchanged from today. | planned |
+| Wave 2 | waves/performance-optimization-wave-2.md | A dense city bbox (Lower Manhattan, ~10,500 buildings) renders in cityscape mode with fewer than 20 draw calls per frame instead of ~21,000, orbits smoothly, and re-renders of the scene (filter change, height slider, progress ticks) rebuild no building geometry at all — with the rendered image unchanged from today. | complete |
 
-Further work (server-side buildings caching, quality knobs) is tracked in `TODO.md` at
-the repo root and will be promoted to waves as it is picked up. The buildings overhaul
-was promoted to Wave 2 on 2026-08-04.
+Both waves are complete and on `main` (Wave 1 as `0e4563e`, Wave 2 as `a970923`), each
+verified live on dev before promotion. **Initiative closed 2026-08-04.**
+
+Remaining performance work — server-side buildings caching, the quality/fidelity knobs
+(dpr cap, shadow-map size, `@2x`→`@1x` tiles) and terrain-triangle reduction — stays in
+`TODO.md`. It is deliberately not reopened here: those items trade visual output for
+speed and need product decisions this initiative never took. The buildings overhaul was
+promoted out of `TODO.md` to Wave 2 on 2026-08-04.

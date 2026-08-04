@@ -8,6 +8,7 @@ import { BoundingBox } from '@/lib/tileUtils';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
 import { CanvasControls } from './CanvasControls';
+import { TERRAIN_GREY } from '@/lib/displayColors';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
 import { Buildings } from './Buildings';
 import type { BuildingFeature } from '@/lib/buildingGeometry';
@@ -24,7 +25,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 
 interface CityscapeMapProps {
   bbox: BoundingBox;
-  textureType: 'satellite' | 'satellite-v9' | 'satellite-streets' | 'streets' | 'heatmap';
+  textureType: TextureType;
   heightExaggeration: number;
   autoRotate: boolean;
   meshResolution: 128 | 256 | 512 | 1024;
@@ -224,9 +225,10 @@ function TerrainMesh({
     invalidate,
   ]);
 
-  const texture = textureType === 'heatmap'
-    ? heatmapTexture
-    : mapTexture;
+  // 'none' resolves to no map at all — otherwise a previously loaded satellite
+  // texture would keep showing after switching to the grey model.
+  const texture =
+    textureType === 'heatmap' ? heatmapTexture : textureType === 'none' ? null : mapTexture;
 
   if (texture) {
     texture.wrapS = THREE.RepeatWrapping;
@@ -248,7 +250,15 @@ function TerrainMesh({
       userData={{ isTerrain: true }}
     >
       <meshStandardMaterial
-        map={texture || undefined}
+        // Remounted when the map appears or disappears. Passing `undefined` does not
+        // clear an already-set material property, and adding/removing a map changes the
+        // shader program — so a plain prop update leaves the old texture on screen.
+        // Swaps *between* textures keep the same material and just rebind the sampler.
+        key={texture ? 'textured' : 'flat'}
+        map={texture}
+        // White leaves a mapped texture untouched (color multiplies the map); with no
+        // map it would render bare white, so the grey model gets an explicit tone.
+        color={texture ? 0xffffff : TERRAIN_GREY}
         roughness={0.7}
         metalness={0.1}
         side={THREE.DoubleSide}

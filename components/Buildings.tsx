@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useMergedBuildings, type MergedBuildingsInput } from '@/lib/useMergedBuildings';
+import { BUILDING_GREY } from '@/lib/displayColors';
 
 /**
  * All the cityscape's buildings as a handful of merged meshes sharing one material.
@@ -25,7 +26,7 @@ export function Buildings(props: MergedBuildingsInput) {
   const material = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: 0xcccccc,
+        color: BUILDING_GREY,
         roughness: 0.7,
         metalness: 0.1,
       }),

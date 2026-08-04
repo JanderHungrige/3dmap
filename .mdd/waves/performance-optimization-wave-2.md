@@ -3,11 +3,11 @@ id: performance-optimization-wave-2
 title: "Wave 2: Cityscape buildings overhaul"
 initiative: performance-optimization
 initiative_version: 2
-status: in_progress
+status: complete
 depends_on: performance-optimization-wave-1
 demo_state: "A dense city bbox (Lower Manhattan, ~10,500 buildings) renders in cityscape mode with fewer than 20 draw calls per frame instead of ~21,000, orbits smoothly, and re-renders of the scene (filter change, height slider, progress ticks) rebuild no building geometry at all — with the rendered image unchanged from today."
 created: 2026-08-04
-hash: 90de6961
+hash: 7c89ebe3
 ---
 
 # Wave 2: Cityscape buildings overhaul
