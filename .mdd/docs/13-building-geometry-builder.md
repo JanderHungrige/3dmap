@@ -27,12 +27,12 @@ satisfies_contracts:
   - from: 14-merged-buildings-mesh
     function: buildMergedBuildings
     when: "the cityscape needs building geometry for the current bbox and scale settings"
-    status: pending
-    verified_at: ""
+    status: done
+    verified_at: "lib/useMergedBuildings.ts:58"
 security_read_sites: []
 known_issues:
-  - "This feature only adds the module; CityscapeMap still renders the old per-building
-    meshes until doc 14 wires it in. No user-visible change yet."
+  - "(resolved by doc 14) This feature only added the module; CityscapeMap kept rendering
+    the old per-building meshes until doc 14 wired it in."
 sister_projects: []
 ---
 
@@ -130,6 +130,6 @@ the 118 ms already being spent constructing the same geometry per building. The 
 
 ## Contract
 
-`satisfies_contracts` records that doc 14 consumes `buildMergedBuildings`. It stays
-`pending` until that feature actually calls it — this doc adds the capability, not the
-call site.
+`satisfies_contracts` records that doc 14 consumes `buildMergedBuildings`. It was
+`pending` while this doc only added the capability; doc 14 wired the call site at
+`lib/useMergedBuildings.ts:58` and it is now `done`.
