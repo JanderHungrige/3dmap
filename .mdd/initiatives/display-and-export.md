@@ -3,7 +3,7 @@ id: display-and-export
 title: 3dmap2 Display Modes & Printable Export
 status: active
 version: 1
-hash: 17d74d53
+hash: cdc26764
 created: 2026-08-04
 ---
 
@@ -73,9 +73,9 @@ buildings. It is a visualisation format, not a print format.
 
 - **3MF export.** Explicit units, so a mis-scaled print becomes impossible rather than
   merely unlikely.
-- **Minimum feature size handling.** At small model sizes, individual building walls
-  fall below a typical 0.4 mm nozzle. Options are to warn, auto-thicken, or leave it to
-  the user's slicer. Needs a real print to decide, not a guess.
+- ~~**Minimum feature size handling.**~~ Promoted to **Wave 4** (`unprintable-building-cull`)
+  on 2026-08-04. The answer is *cull*, not auto-thicken: thickening changes the model's
+  shape and would silently misrepresent the city.
 - **Hollowing / infill-friendly base.** A solid terrain block prints slowly and uses a
   lot of filament; a shelled version would print faster. Only worth doing once someone
   has actually printed one.
@@ -90,10 +90,16 @@ own rather than as a three-feature batch.
 | Wave 1 | waves/display-and-export-wave-1.md | Selecting "No Texture (Grey Model)" renders terrain and buildings as a plain grey model whose relief is readable from shading alone, fetches zero map tiles, and leaves the terrain heightmap untouched. | complete |
 | Wave 2 | waves/display-and-export-wave-2.md | `npm run print:sample` writes an STL from real terrain that opens in a slicer as one closed solid — zero boundary edges, zero non-manifold edges — at the requested millimetre size, with a base, and with buildings included when supplied. | planned |
 | Wave 3 | waves/display-and-export-wave-3.md | Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only from *Generate 3D Map*, terrain plus buildings from *Generate Cityscape* — and re-loading the file confirms zero boundary edges. | planned |
+| Wave 4 | waves/display-and-export-wave-4.md | Exporting a dense city at a chosen print detail level produces an STL under a stated triangle budget that is still watertight, opens in a slicer without repair, and reports how much height accuracy was traded away. | planned |
 
-Wave 1 is independent of the other two. Wave 3 depends on Wave 2; Wave 2 deliberately
-carries a CLI demo-state (`npm run print:sample`) rather than being declared
-undemonstrable, so the solid can be opened in a real slicer before any UI work.
+Wave 1 was independent and is complete. Wave 3 depends on Wave 2, and Wave 4 on Wave 3.
+Wave 2 deliberately carries a CLI demo-state (`npm run print:sample`) rather than being
+declared undemonstrable, so the solid can be opened in a real slicer before any UI work.
+
+Wave 4 was added after Wave 3's open research surfaced the size problem: a Manhattan
+export is ~325,000 terrain triangles plus ~10,540 building prisms, and at a 150 mm model
+width one terrain grid cell is ~0.3 mm — below a typical 0.4 mm nozzle. Reduction is
+therefore its own wave rather than something smuggled into the export wiring.
 
 Further work (the deferred items above, plus the existing `TODO.md` backlog) will be
 promoted to waves as it is picked up.
