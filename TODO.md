@@ -85,6 +85,8 @@ with a `sleep 45` offset so its GHCR pulls don't collide with the sibling projec
 cron ticks (which fire at :00 and :30). `README.md` already documents the corrected
 version — the runbook should match.
 
-### 8. Close out `docker-deploy` Wave 3
-Both domains are live and the map renders, so the Wave 3 demo-state is met. The wave is
-still marked `in_progress` pending a formal close-out (and then the initiative itself).
+### 8. ~~Close out `docker-deploy` Wave 3~~ — DONE 2026-08-04
+Wave 3 and the `docker-deploy` initiative are both `complete`. Live rollout confirmed:
+both domains answer `200` on `/api/health`, and the cron auto-deploy was demonstrated
+end to end during the `performance-optimization` waves (pushed bundle rolled onto the
+host with no manual step).
