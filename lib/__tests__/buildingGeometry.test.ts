@@ -10,6 +10,7 @@ import {
   type BuildingFeature,
   type BuildingGeometryContext,
 } from '@/lib/buildingGeometry';
+import { analyzeManifold } from '@/lib/printableSolid';
 import { makeImageData } from './terrainFixtures';
 import fixture from './fixtures/buildings-manhattan-150.json';
 
@@ -125,6 +126,31 @@ describe('buildMergedBuildings — parity with the per-building path', () => {
   it('gives every chunk a bounding sphere so frustum culling works', () => {
     const { chunks } = buildMergedBuildings(features, ctx());
     for (const chunk of chunks) expect(chunk.boundingSphere).not.toBeNull();
+    disposeBuildingChunks(chunks);
+  });
+});
+
+describe('every building is a closed solid', () => {
+  // Discovered while building the printable solid (doc 17): ExtrudeGeometry silently
+  // drops cap ears it cannot resolve, so a degenerate interior ring yields a prism with
+  // an open roof and floor. Invisible on screen, fatal for printing. Two of these 150
+  // real buildings were exactly that.
+  it('leaves no open prism in the whole fixture', () => {
+    const c = ctx();
+    const open: number[] = [];
+    features.forEach((f, i) => {
+      for (const g of createBuildingGeometries(f, c)) {
+        const r = analyzeManifold(g);
+        if (r.boundaryEdges > 0 || r.signedVolume <= 0) open.push(i);
+        g.dispose();
+      }
+    });
+    expect(open).toEqual([]);
+  });
+
+  it('reports the interior rings it had to drop', () => {
+    const { droppedHoles, chunks } = buildMergedBuildings(features, ctx());
+    expect(droppedHoles).toBe(2);
     disposeBuildingChunks(chunks);
   });
 });

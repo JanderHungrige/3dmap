@@ -3,11 +3,11 @@ id: display-and-export-wave-2
 title: "Wave 2: Printable solid builder"
 initiative: display-and-export
 initiative_version: 1
-status: planned
+status: in_progress
 depends_on: none
 demo_state: "Running `npm run print:sample` writes an STL from real terrain that opens in a slicer or mesh viewer as one closed solid — zero boundary edges, zero non-manifold edges — at the requested millimetre size, with a base to stand on, and with buildings included when they are supplied."
 created: 2026-08-04
-hash: b393a864
+hash: a284b32c
 ---
 
 # Wave 2: Printable solid builder
@@ -29,7 +29,9 @@ and see accepted. That is a stronger demonstration than a screenshot anyway.
 | Metric | Baseline (2026-08-04) | Target |
 |--------|-----------------------|--------|
 | Boundary edges (edge used by exactly 1 triangle) | **> 0** — a displaced `PlaneGeometry` is an open sheet, its whole border is boundary | **0** |
-| Non-manifold edges (edge used by ≠ 2 triangles) | n/a (already open) | **0** |
+| Non-manifold edges, **ground solid** (edge used by ≠ 2 triangles) | n/a (already open) | **0** |
+| Inconsistently wound edges, **ground solid** | n/a | **0** |
+| Signed volume | n/a | **positive** (a closed mesh can still be inside-out) |
 | Terrain triangles in the output | — | **identical** to the input geometry's, position for position |
 | Model width | world units (`planeWidth` = 10) | **configured mm ± 0.01 mm** |
 | Base thickness below the lowest terrain point | none | **≥ configured minimum**, and > 0 |
@@ -40,10 +42,23 @@ and see accepted. That is a stronger demonstration than a screenshot anyway.
 triangles and assert every one is shared by exactly two triangles. That is precisely
 what a slicer needs, and it is far more reliable than eyeballing a preview.
 
+**Criteria refined during the build (2026-08-04).** Two changes, both because the
+original wording was not achievable or not sufficient:
+
+1. *Non-manifold edges were scoped to the **ground solid**.* The printable model is a
+   **set** of closed volumes — the ground plus one prism per building — and adjacent
+   buildings genuinely abut, so their shared faces register as non-manifold on the union.
+   Driving that to zero would need boolean CSG, which this initiative explicitly ruled
+   out (slicers union overlapping solids themselves). `boundaryEdges` and `signedVolume`
+   *do* stay meaningful on the union and are still required to be 0 and positive.
+2. *Signed volume was added.* The first implementation was watertight **and inside-out**:
+   0 boundary edges, 0 non-manifold edges, and every face pointing the wrong way. Edge
+   counting alone cannot see that, so orientation is now checked directly.
+
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | printable-solid-builder | — | planned | — |
+| 1 | printable-solid-builder | .mdd/docs/17-printable-solid-builder.md | complete | — |
 
 ### 1. printable-solid-builder
 A pure module, `lib/printableSolid.ts` — no React, no renderer — so manifoldness is

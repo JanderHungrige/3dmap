@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench:filter": "vite-node scripts/bench-terrain-filter.ts",
-    "bench:buildings": "vite-node scripts/bench-buildings.ts"
+    "bench:buildings": "vite-node scripts/bench-buildings.ts",
+    "print:sample": "vite-node scripts/print-sample.ts"
   },
   "dependencies": {
     "@deck.gl/core": "^9.0.0",

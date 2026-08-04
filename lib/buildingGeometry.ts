@@ -110,6 +110,29 @@ export function polygonToShape(
   return shape;
 }
 
+/** Curve subdivision ExtrudeGeometry uses by default; our shapes are polylines anyway. */
+const CURVE_SEGMENTS = 12;
+
+/**
+ * Whether `ExtrudeGeometry` will be able to cap this shape.
+ *
+ * Earcut silently drops ears it cannot resolve, so a degenerate interior ring yields
+ * fewer cap faces than the contour needs — the walls are built regardless, and the
+ * result is a prism with an open roof and floor. Two of the 150 real buildings in the
+ * test fixture are exactly this case, and it is invisible until you try to print it.
+ *
+ * Ear clipping bridges each hole to the outer contour, duplicating two vertices per
+ * hole, so a complete triangulation has `contour + holeVertices + 2*holes - 2` faces.
+ * Fewer means ears were dropped.
+ */
+function capTriangulationIsComplete(shape: THREE.Shape): boolean {
+  const pts = shape.extractPoints(CURVE_SEGMENTS);
+  const faces = THREE.ShapeUtils.triangulateShape(pts.shape, pts.holes);
+  const holeVertices = pts.holes.reduce((n, hole) => n + hole.length, 0);
+  const expected = pts.shape.length + holeVertices + 2 * pts.holes.length - 2;
+  return faces.length >= expected;
+}
+
 /** The polygons of a feature, normalised so Polygon and MultiPolygon look the same. */
 function polygonsOf(feature: BuildingFeature): number[][][][] {
   return feature.geometry.type === 'MultiPolygon'
@@ -178,7 +201,9 @@ function horizontalScaleFactor(ctx: BuildingGeometryContext): number {
  */
 export function createBuildingGeometries(
   feature: BuildingFeature,
-  ctx: BuildingGeometryContext
+  ctx: BuildingGeometryContext,
+  /** Called once per interior ring dropped because it could not be triangulated. */
+  onDroppedHole?: () => void
 ): THREE.BufferGeometry[] {
   const buildingHeight = feature.properties.render_height || feature.properties.height || 10;
   const scale = horizontalScaleFactor(ctx);
@@ -200,7 +225,22 @@ export function createBuildingGeometries(
   for (const polygonCoords of polygonsOf(feature)) {
     if (!polygonCoords?.[0]?.length) continue;
 
-    const shape = polygonToShape(polygonCoords, ctx.bbox, ctx.planeWidth, ctx.planeHeight, true);
+    let shape = polygonToShape(polygonCoords, ctx.bbox, ctx.planeWidth, ctx.planeHeight, true);
+
+    // Only polygons that actually have interior rings pay for this check.
+    if (shape.holes.length > 0 && !capTriangulationIsComplete(shape)) {
+      // Keep the building's mass, lose a courtyard that was already unusable — the
+      // alternative is a prism with no roof, which is not a solid.
+      shape = polygonToShape(
+        [polygonCoords[0]],
+        ctx.bbox,
+        ctx.planeWidth,
+        ctx.planeHeight,
+        true
+      );
+      onDroppedHole?.();
+    }
+
     const geometry = new THREE.ExtrudeGeometry(shape, {
       depth: scaledHeight,
       bevelEnabled: false,
@@ -222,6 +262,8 @@ export interface MergedBuildings {
   /** How many per-building geometries went in — used by the disposal tests. */
   sourceCount: number;
   triangleCount: number;
+  /** Interior rings dropped because they could not be triangulated (see above). */
+  droppedHoles: number;
 }
 
 /**
@@ -240,6 +282,7 @@ export function buildMergedBuildings(
   let batchVertices = 0;
   let sourceCount = 0;
   let triangleCount = 0;
+  let droppedHoles = 0;
 
   const flush = () => {
     if (batch.length === 0) return;
@@ -257,7 +300,7 @@ export function buildMergedBuildings(
   };
 
   for (const feature of features) {
-    for (const geometry of createBuildingGeometries(feature, ctx)) {
+    for (const geometry of createBuildingGeometries(feature, ctx, () => droppedHoles++)) {
       const vertices = geometry.attributes.position.count;
       if (batchVertices > 0 && batchVertices + vertices > maxVerticesPerChunk) flush();
       batch.push(geometry);
@@ -268,7 +311,14 @@ export function buildMergedBuildings(
   }
   flush();
 
-  return { chunks, sourceCount, triangleCount };
+  if (droppedHoles > 0) {
+    console.warn(
+      `Buildings: dropped ${droppedHoles} interior ring(s) that could not be ` +
+        'triangulated — those buildings render and print as solid blocks'
+    );
+  }
+
+  return { chunks, sourceCount, triangleCount, droppedHoles };
 }
 
 /** Dispose a set of chunks. Safe to call twice. */
