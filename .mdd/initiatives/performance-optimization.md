@@ -3,7 +3,7 @@ id: performance-optimization
 title: 3dmap2 Render Performance Optimization
 status: active
 version: 1
-hash: ff614f84
+hash: ce495441
 created: 2026-08-03
 ---
 
@@ -63,15 +63,16 @@ recomputation problems.
       parity test proves the output is byte-identical (Wave 1, feature 1).
 - [x] Should filtering move off the main thread? **Yes** — Web Worker with progress
       reporting, so the UI never freezes regardless of terrain size.
-- [ ] Buildings rendering (one mesh + `ExtrudeGeometry` + material per building,
+- [x] Buildings rendering (one mesh + `ExtrudeGeometry` + material per building,
       rebuilt every render, never disposed) is the largest remaining win but is
-      cityscape-only and a bigger refactor — deferred to `TODO.md`, to be promoted to
-      Wave 2 if cityscape mode is where time is actually spent.
+      cityscape-only and a bigger refactor. **Confirmed by the user on 2026-08-03,
+      after Wave 1 went live on dev: cityscape mode is still computation-heavy.**
+      Promoted from `TODO.md` to Wave 2.
 
 ## Waves
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/performance-optimization-wave-1.md | Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is ≥10× faster with byte-identical output — all confirmed by before/after measurements. | planned |
+| Wave 1 | waves/performance-optimization-wave-1.md | Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is ≥10× faster with byte-identical output — all confirmed by before/after measurements. | complete |
 
 Further work (buildings overhaul, server-side caching, quality knobs) is tracked in
 `TODO.md` at the repo root and will be promoted to waves as it is picked up.
