@@ -9,6 +9,8 @@ import { FilterMethod } from '@/lib/terrainFilters';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
 import { CanvasControls } from './CanvasControls';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
+import { Buildings } from './Buildings';
+import type { BuildingFeature } from '@/lib/buildingGeometry';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 
 /**
@@ -255,181 +257,6 @@ function TerrainMesh({
   );
 }
 
-/**
- * Convert lat/lon to 3D coordinates - matches terrain mapping
- */
-function latLonTo3D(
-  lon: number,
-  lat: number,
-  bbox: BoundingBox,
-  planeWidth: number,
-  planeHeight: number
-): [number, number] {
-  const u = (lon - bbox.minLon) / (bbox.maxLon - bbox.minLon);
-  const v = (lat - bbox.minLat) / (bbox.maxLat - bbox.minLat);
-  const x = (u - 0.5) * planeWidth;
-  const z = (0.5 - v) * planeHeight;
-  return [x, z];
-}
-
-/**
- * Convert GeoJSON polygon to Three.js Shape
- */
-function polygonToShape(
-  coordinates: number[][][],
-  bbox: BoundingBox,
-  planeWidth: number,
-  planeHeight: number,
-  invertZ: boolean = false
-): THREE.Shape {
-  const shape = new THREE.Shape();
-
-  coordinates.forEach((ring, ringIndex) => {
-    const points: THREE.Vector2[] = [];
-    for (let i = 0; i < ring.length; i++) {
-      const [lon, lat] = ring[i];
-      const [x, z] = latLonTo3D(lon, lat, bbox, planeWidth, planeHeight);
-      // If invertZ is true, we use -z for the Y coordinate of the shape
-      points.push(new THREE.Vector2(x, invertZ ? -z : z));
-    }
-
-    if (ringIndex === 0) {
-      shape.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) {
-        shape.lineTo(points[i].x, points[i].y);
-      }
-      shape.lineTo(points[0].x, points[0].y);
-    } else {
-      const hole = new THREE.Path();
-      hole.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) {
-        hole.lineTo(points[i].x, points[i].y);
-      }
-      hole.lineTo(points[0].x, points[0].y);
-      shape.holes.push(hole);
-    }
-  });
-
-  return shape;
-}
-
-/**
- * Building component - renders extruded building from GeoJSON
- * Uses Three.js directly (no Deck.gl needed)
- */
-function Building({
-  feature,
-  bbox,
-  planeWidth,
-  planeHeight,
-  heightExaggeration,
-  useRealScale,
-  terrainImageData,
-  terrainWidth,
-  terrainHeight,
-}: {
-  feature: {
-    geometry: {
-      type: 'Polygon' | 'MultiPolygon';
-      coordinates: number[][][];
-    };
-    properties: {
-      height?: number;
-      render_height?: number;
-    };
-  };
-  bbox: BoundingBox;
-  planeWidth: number;
-  planeHeight: number;
-  heightExaggeration: number;
-  useRealScale: boolean;
-  terrainImageData: ImageData | null;
-  terrainWidth: number;
-  terrainHeight: number;
-}) {
-  const buildingHeight = feature.properties.render_height || feature.properties.height || 10;
-
-  // Calculate base elevation at building center
-  let baseElevation = 0;
-  if (terrainImageData) {
-    const coords = feature.geometry.coordinates[0];
-    let sumLon = 0, sumLat = 0;
-    for (const [lon, lat] of coords) {
-      sumLon += lon;
-      sumLat += lat;
-    }
-    const centerLon = sumLon / coords.length;
-    const centerLat = sumLat / coords.length;
-
-    const u = (centerLon - bbox.minLon) / (bbox.maxLon - bbox.minLon);
-    const v = (centerLat - bbox.minLat) / (bbox.maxLat - bbox.minLat);
-
-    const x = Math.floor(u * (terrainWidth - 1));
-    const y = Math.floor((1 - v) * (terrainHeight - 1));
-
-    if (x >= 0 && x < terrainWidth && y >= 0 && y < terrainHeight) {
-      const idx = (y * terrainWidth + x) * 4;
-      const r = terrainImageData.data[idx];
-      const g = terrainImageData.data[idx + 1];
-      const b = terrainImageData.data[idx + 2];
-      baseElevation = -10000 + ((r * 256 * 256 + g * 256 + b) * 0.1);
-    }
-  }
-
-  // Calculate scale - same as terrain
-  const avgLat = (bbox.minLat + bbox.maxLat) / 2;
-  const lonDiff = bbox.maxLon - bbox.minLon;
-  const metersPerDegreeLon = 111320 * Math.cos(avgLat * Math.PI / 180);
-  const horizontalMeters = lonDiff * metersPerDegreeLon;
-  const horizontalScaleFactor = planeWidth / horizontalMeters;
-
-  const scaledHeight = useRealScale
-    ? buildingHeight * horizontalScaleFactor // Decoupled from heightExaggeration
-    : buildingHeight * 0.01; // Decoupled from heightExaggeration
-
-  const scaledBaseElevation = useRealScale
-    ? baseElevation * horizontalScaleFactor * heightExaggeration
-    : baseElevation * 0.01 * heightExaggeration;
-
-  const polygons: number[][][][] = feature.geometry.type === 'MultiPolygon'
-    ? feature.geometry.coordinates as unknown as number[][][][]
-    : [feature.geometry.coordinates as unknown as number[][][]];
-
-  return (
-    <group>
-      {polygons.map((polygonCoords, idx) => {
-        // Invert Z for Shape Y to match rotated coordinate system
-        // World North is -Z. rotated -90 X means Local Y -> World -Z.
-        // So Local Y must be Positive for North.
-        // latLonTo3D returns negative Z for North. So we invert it.
-        const shape = polygonToShape(polygonCoords, bbox, planeWidth, planeHeight, true);
-
-        const geometry = new THREE.ExtrudeGeometry(shape, {
-          depth: scaledHeight,
-          bevelEnabled: false,
-        });
-
-        return (
-          <mesh
-            key={idx}
-            geometry={geometry}
-            rotation={[-Math.PI / 2, 0, 0]}
-            position={[0, scaledBaseElevation, 0]}
-            castShadow
-            receiveShadow
-          >
-            <meshStandardMaterial
-              color={0xcccccc}
-              roughness={0.7}
-              metalness={0.1}
-            />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-}
-
 export default function CityscapeMap({
   bbox,
   textureType,
@@ -557,28 +384,20 @@ export default function CityscapeMap({
               filteredTerrain={filteredTerrain}
             />
 
-            {/* Render buildings directly in Three.js */}
-            {showBuildings && buildings && buildings.features.map((feature, idx) => {
-              const lonDiff = bbox.maxLon - bbox.minLon;
-              const latDiff = bbox.maxLat - bbox.minLat;
-              const planeWidth = 10;
-              const planeHeight = 10 * (latDiff / lonDiff);
-
-              return (
-                <Building
-                  key={idx}
-                  feature={feature}
-                  bbox={bbox}
-                  planeWidth={planeWidth}
-                  planeHeight={planeHeight}
-                  heightExaggeration={heightExaggeration}
-                  useRealScale={useRealScale}
-                  terrainImageData={terrainImageData}
-                  terrainWidth={terrainWidth}
-                  terrainHeight={terrainHeight}
-                />
-              );
-            })}
+            {/* All buildings as a few merged meshes sharing one material */}
+            {showBuildings && buildings && (
+              <Buildings
+                features={buildings.features as unknown as BuildingFeature[]}
+                bbox={bbox}
+                planeWidth={10}
+                planeHeight={10 * ((bbox.maxLat - bbox.minLat) / (bbox.maxLon - bbox.minLon))}
+                useRealScale={useRealScale}
+                heightExaggeration={heightExaggeration}
+                terrainImageData={terrainImageData}
+                terrainWidth={terrainWidth}
+                terrainHeight={terrainHeight}
+              />
+            )}
 
             <CanvasControls onExportReady={onExportReady} />
           </>

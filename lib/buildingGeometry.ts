@@ -1,0 +1,278 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BoundingBox } from './tileUtils';
+
+/**
+ * Building geometry construction, extracted from CityscapeMap's render path.
+ *
+ * Previously every building was a `<mesh>` with its own `ExtrudeGeometry` and its own
+ * material, all built inline in JSX. For a dense city that is ~10,500 meshes — 21,000
+ * draw calls per frame once the shadow pass is counted, for ~325,000 triangles. Here
+ * the same geometry is produced outside React and merged into a handful of chunks, so
+ * the renderer issues a couple of draw calls instead.
+ *
+ * The maths is deliberately unchanged from the per-building version, including the
+ * Z inversion for the rotated coordinate system and the (approximate) metres-per-degree
+ * scale factor, so the rendered image is identical.
+ */
+
+export interface BuildingFeature {
+  geometry: {
+    type: 'Polygon' | 'MultiPolygon';
+    coordinates: number[][][];
+  };
+  properties: {
+    height?: number;
+    render_height?: number;
+    [key: string]: unknown;
+  };
+}
+
+export interface BuildingGeometryContext {
+  bbox: BoundingBox;
+  planeWidth: number;
+  planeHeight: number;
+  useRealScale: boolean;
+  heightExaggeration: number;
+  /** Raw Terrain-RGB pixels — buildings sit on unfiltered ground, as before. */
+  terrainImageData: ImageData | null;
+  terrainWidth: number;
+  terrainHeight: number;
+}
+
+/**
+ * Default merge batch size, in vertices.
+ *
+ * Chunking exists purely to keep some frustum-culling granularity — *not* to stay under
+ * the 16-bit index limit, which does not apply here: `ExtrudeGeometry` output is
+ * non-indexed, so a merged chunk has no index buffer to overflow.
+ *
+ * A dense city (Lower Manhattan, ~325k triangles ≈ 975k vertices) lands in 4 chunks at
+ * this size, i.e. 8 draw calls once the shadow pass is counted.
+ */
+export const DEFAULT_MAX_VERTICES_PER_CHUNK = 262_144;
+
+/**
+ * Convert lat/lon to 3D coordinates - matches terrain mapping
+ */
+export function latLonTo3D(
+  lon: number,
+  lat: number,
+  bbox: BoundingBox,
+  planeWidth: number,
+  planeHeight: number
+): [number, number] {
+  const u = (lon - bbox.minLon) / (bbox.maxLon - bbox.minLon);
+  const v = (lat - bbox.minLat) / (bbox.maxLat - bbox.minLat);
+  const x = (u - 0.5) * planeWidth;
+  const z = (0.5 - v) * planeHeight;
+  return [x, z];
+}
+
+/**
+ * Convert GeoJSON polygon to Three.js Shape.
+ *
+ * `invertZ` mirrors the Y axis of the 2D shape: the mesh is rotated -90° about X, so
+ * local +Y maps to world -Z, and latLonTo3D already returns negative Z for north.
+ */
+export function polygonToShape(
+  coordinates: number[][][],
+  bbox: BoundingBox,
+  planeWidth: number,
+  planeHeight: number,
+  invertZ: boolean = false
+): THREE.Shape {
+  const shape = new THREE.Shape();
+
+  coordinates.forEach((ring, ringIndex) => {
+    if (ring.length === 0) return;
+
+    const points: THREE.Vector2[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const [lon, lat] = ring[i];
+      const [x, z] = latLonTo3D(lon, lat, bbox, planeWidth, planeHeight);
+      points.push(new THREE.Vector2(x, invertZ ? -z : z));
+    }
+
+    if (ringIndex === 0) {
+      shape.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) shape.lineTo(points[i].x, points[i].y);
+      shape.lineTo(points[0].x, points[0].y);
+    } else {
+      const hole = new THREE.Path();
+      hole.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) hole.lineTo(points[i].x, points[i].y);
+      hole.lineTo(points[0].x, points[0].y);
+      shape.holes.push(hole);
+    }
+  });
+
+  return shape;
+}
+
+/** The polygons of a feature, normalised so Polygon and MultiPolygon look the same. */
+function polygonsOf(feature: BuildingFeature): number[][][][] {
+  return feature.geometry.type === 'MultiPolygon'
+    ? (feature.geometry.coordinates as unknown as number[][][][])
+    : [feature.geometry.coordinates as unknown as number[][][]];
+}
+
+/**
+ * Ground elevation under a building, sampled from raw Terrain-RGB at its centroid.
+ *
+ * Note this reads the *unfiltered* terrain, matching the previous behaviour — the
+ * artifact filter deliberately does not move buildings.
+ */
+export function buildingBaseElevation(
+  feature: BuildingFeature,
+  ctx: BuildingGeometryContext
+): number {
+  const { terrainImageData, terrainWidth, terrainHeight, bbox } = ctx;
+  if (!terrainImageData) return 0;
+
+  // Outer ring of the first polygon. The previous inline version indexed
+  // `coordinates[0]` directly, which for a MultiPolygon yields a ring *array* and
+  // produced NaN — buildings clipped into MultiPolygons silently vanished.
+  const ring = polygonsOf(feature)[0]?.[0];
+  if (!ring || ring.length === 0) return 0;
+
+  let sumLon = 0;
+  let sumLat = 0;
+  for (const [lon, lat] of ring) {
+    sumLon += lon;
+    sumLat += lat;
+  }
+  const centerLon = sumLon / ring.length;
+  const centerLat = sumLat / ring.length;
+
+  const u = (centerLon - bbox.minLon) / (bbox.maxLon - bbox.minLon);
+  const v = (centerLat - bbox.minLat) / (bbox.maxLat - bbox.minLat);
+
+  const x = Math.floor(u * (terrainWidth - 1));
+  const y = Math.floor((1 - v) * (terrainHeight - 1));
+
+  if (x < 0 || x >= terrainWidth || y < 0 || y >= terrainHeight) return 0;
+
+  const idx = (y * terrainWidth + x) * 4;
+  const r = terrainImageData.data[idx];
+  const g = terrainImageData.data[idx + 1];
+  const b = terrainImageData.data[idx + 2];
+  return -10000 + (r * 256 * 256 + g * 256 + b) * 0.1;
+}
+
+/** Horizontal metres → world units, using the same approximation as before. */
+function horizontalScaleFactor(ctx: BuildingGeometryContext): number {
+  const avgLat = (ctx.bbox.minLat + ctx.bbox.maxLat) / 2;
+  const lonDiff = ctx.bbox.maxLon - ctx.bbox.minLon;
+  const metersPerDegreeLon = 111320 * Math.cos((avgLat * Math.PI) / 180);
+  return ctx.planeWidth / (lonDiff * metersPerDegreeLon);
+}
+
+/**
+ * Geometries for one feature, with the mesh transform baked in.
+ *
+ * The per-building meshes carried `rotation={[-PI/2,0,0]}` and
+ * `position={[0, baseElevation, 0]}`. Merged geometry has no per-building transform
+ * left to carry those, so they are applied to the vertices here — world = T · R · v,
+ * exactly the matrix Object3D would have composed.
+ */
+export function createBuildingGeometries(
+  feature: BuildingFeature,
+  ctx: BuildingGeometryContext
+): THREE.BufferGeometry[] {
+  const buildingHeight = feature.properties.render_height || feature.properties.height || 10;
+  const scale = horizontalScaleFactor(ctx);
+
+  const scaledHeight = ctx.useRealScale
+    ? buildingHeight * scale // Decoupled from heightExaggeration
+    : buildingHeight * 0.01; // Decoupled from heightExaggeration
+
+  const baseElevation = buildingBaseElevation(feature, ctx);
+  const scaledBaseElevation = ctx.useRealScale
+    ? baseElevation * scale * ctx.heightExaggeration
+    : baseElevation * 0.01 * ctx.heightExaggeration;
+
+  const transform = new THREE.Matrix4()
+    .makeRotationX(-Math.PI / 2)
+    .premultiply(new THREE.Matrix4().makeTranslation(0, scaledBaseElevation, 0));
+
+  const out: THREE.BufferGeometry[] = [];
+  for (const polygonCoords of polygonsOf(feature)) {
+    if (!polygonCoords?.[0]?.length) continue;
+
+    const shape = polygonToShape(polygonCoords, ctx.bbox, ctx.planeWidth, ctx.planeHeight, true);
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: scaledHeight,
+      bevelEnabled: false,
+    });
+
+    // mergeGeometries requires an identical attribute set across inputs and returns
+    // null on any mismatch. The material samples no texture, so uv is dead weight.
+    geometry.deleteAttribute('uv');
+    geometry.applyMatrix4(transform);
+    out.push(geometry);
+  }
+
+  return out;
+}
+
+export interface MergedBuildings {
+  /** Merged geometry chunks, ready to render with a single shared material. */
+  chunks: THREE.BufferGeometry[];
+  /** How many per-building geometries went in — used by the disposal tests. */
+  sourceCount: number;
+  triangleCount: number;
+}
+
+/**
+ * Build and merge every feature into a handful of chunks.
+ *
+ * Intermediate per-building geometries exist only as merge inputs and are disposed
+ * here; the caller owns only the returned chunks.
+ */
+export function buildMergedBuildings(
+  features: BuildingFeature[],
+  ctx: BuildingGeometryContext,
+  maxVerticesPerChunk: number = DEFAULT_MAX_VERTICES_PER_CHUNK
+): MergedBuildings {
+  const chunks: THREE.BufferGeometry[] = [];
+  let batch: THREE.BufferGeometry[] = [];
+  let batchVertices = 0;
+  let sourceCount = 0;
+  let triangleCount = 0;
+
+  const flush = () => {
+    if (batch.length === 0) return;
+    const merged = mergeGeometries(batch, false);
+    for (const g of batch) g.dispose();
+    batch = [];
+    batchVertices = 0;
+    if (merged) {
+      merged.computeBoundingSphere();
+      chunks.push(merged);
+    } else {
+      // mergeGeometries returns null rather than throwing on an attribute mismatch.
+      console.error('Building geometry merge failed — dropping one chunk of buildings');
+    }
+  };
+
+  for (const feature of features) {
+    for (const geometry of createBuildingGeometries(feature, ctx)) {
+      const vertices = geometry.attributes.position.count;
+      if (batchVertices > 0 && batchVertices + vertices > maxVerticesPerChunk) flush();
+      batch.push(geometry);
+      batchVertices += vertices;
+      sourceCount++;
+      triangleCount += vertices / 3;
+    }
+  }
+  flush();
+
+  return { chunks, sourceCount, triangleCount };
+}
+
+/** Dispose a set of chunks. Safe to call twice. */
+export function disposeBuildingChunks(chunks: THREE.BufferGeometry[] | null | undefined): void {
+  if (!chunks) return;
+  for (const chunk of chunks) chunk.dispose();
+}

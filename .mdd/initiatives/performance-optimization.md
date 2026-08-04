@@ -2,8 +2,8 @@
 id: performance-optimization
 title: 3dmap2 Render Performance Optimization
 status: active
-version: 1
-hash: ff614f84
+version: 2
+hash: 8beacd55
 created: 2026-08-03
 ---
 
@@ -63,15 +63,18 @@ recomputation problems.
       parity test proves the output is byte-identical (Wave 1, feature 1).
 - [x] Should filtering move off the main thread? **Yes** — Web Worker with progress
       reporting, so the UI never freezes regardless of terrain size.
-- [ ] Buildings rendering (one mesh + `ExtrudeGeometry` + material per building,
+- [x] Buildings rendering (one mesh + `ExtrudeGeometry` + material per building,
       rebuilt every render, never disposed) is the largest remaining win but is
-      cityscape-only and a bigger refactor — deferred to `TODO.md`, to be promoted to
-      Wave 2 if cityscape mode is where time is actually spent.
+      cityscape-only and a bigger refactor. **Confirmed by the user on 2026-08-03,
+      after Wave 1 went live on dev: cityscape mode is still computation-heavy.**
+      Promoted from `TODO.md` to Wave 2.
 
 ## Waves
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/performance-optimization-wave-1.md | Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is ≥10× faster with byte-identical output — all confirmed by before/after measurements. | planned |
+| Wave 1 | waves/performance-optimization-wave-1.md | Switching map style and dragging the height slider never re-filter terrain (style switch < 100 ms), terrain filtering runs off the main thread with a progress indicator, and the filter itself is ≥10× faster with byte-identical output — all confirmed by before/after measurements. | complete |
+| Wave 2 | waves/performance-optimization-wave-2.md | A dense city bbox (Lower Manhattan, ~10,500 buildings) renders in cityscape mode with fewer than 20 draw calls per frame instead of ~21,000, orbits smoothly, and re-renders of the scene (filter change, height slider, progress ticks) rebuild no building geometry at all — with the rendered image unchanged from today. | planned |
 
-Further work (buildings overhaul, server-side caching, quality knobs) is tracked in
-`TODO.md` at the repo root and will be promoted to waves as it is picked up.
+Further work (server-side buildings caching, quality knobs) is tracked in `TODO.md` at
+the repo root and will be promoted to waves as it is picked up. The buildings overhaul
+was promoted to Wave 2 on 2026-08-04.
