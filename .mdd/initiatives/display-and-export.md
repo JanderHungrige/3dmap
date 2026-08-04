@@ -1,0 +1,90 @@
+---
+id: display-and-export
+title: 3dmap2 Display Modes & Printable Export
+status: active
+version: 1
+hash: 48c507c9
+created: 2026-08-04
+---
+
+# 3dmap2 Display Modes & Printable Export
+
+## Overview
+
+Two user-facing capabilities that are not performance work and therefore do not belong
+in `performance-optimization` (both of whose waves are complete):
+
+1. **A texture-free display mode.** Seen by accident during Wave 2 testing, before the
+   satellite tiles had loaded: grey buildings standing on a grey height profile. It
+   reads as a physical model rather than a photo, and it is worth having deliberately.
+2. **Export a genuinely 3D-printable file.** The app already offers STL and OBJ, but
+   neither currently produces something a slicer can print (see below).
+
+These are related more than they look: the grey model *is* what the printed object
+looks like, so the display mode doubles as a print preview.
+
+## What the export situation actually is (measured 2026-08-04)
+
+`components/CanvasControls.tsx` already wires `STLExporter` (binary) and `OBJExporter`.
+Two problems make the output unprintable:
+
+| Problem | Location | Consequence |
+|---------|----------|-------------|
+| Exports a single mesh found by `userData.isTerrain` | `CanvasControls.tsx:89`, `:114` | Buildings are excluded. Since Wave 2 they live inside a `<group>`, so the `scene.children.find(child => child.type === 'Mesh' …)` lookup would miss them regardless. |
+| The terrain is a displaced `THREE.PlaneGeometry` | `MapCanvas.tsx`, `CityscapeMap.tsx` | An **open surface with a boundary** — a zero-thickness sheet. Not a solid, so a slicer has nothing to fill. `side: DoubleSide` is a material setting and changes no geometry. |
+
+So "add 3D print export" is not a new exporter. It is **making a watertight solid**:
+the terrain surface, skirt walls dropped from its boundary to a base plane, and a
+bottom cap — then scaled to real millimetres.
+
+The individual building prisms are already closed volumes (`ExtrudeGeometry` with
+`bevelEnabled: false` produces caps plus side walls), so once the ground is a solid,
+buildings union with it correctly at slice time. They do not need boolean CSG.
+
+GLB is unaffected — `GLTFExporter` walks the whole scene, so it already includes
+buildings. It is a visualisation format, not a print format.
+
+## Product Decisions (settled with the user, 2026-08-04)
+
+- [x] Where does this work live? **A new initiative**, planned and built next — "in
+      between" in time rather than bolted onto a render-performance initiative.
+- [x] What goes into the printable file? **It follows the generated view.**
+      *Generate 3D Map* → terrain solid only. *Generate Cityscape (3D Buildings)* →
+      terrain solid + buildings. No extra toggle: what you exported is what you were
+      looking at.
+- [x] Is the grey mode a new dropdown entry or a separate control? **A dropdown entry**
+      alongside the existing textures, labelled for what it does.
+
+## Open Product Questions
+
+- [x] Should OBJ also become the solid, or stay a surface export? **Both STL and OBJ
+      export the solid.** Two mesh formats disagreeing about what "the model" is would
+      be a trap, and today's OBJ (terrain surface only, no buildings) is not behaviour
+      anyone can plausibly be relying on. GLB stays the visualisation format and keeps
+      exporting the live scene.
+- [x] Should the app offer 3MF as well? **Not in Wave 1.** STL carries no units and
+      every slicer assumes millimetres, so Wave 1 removes the ambiguity the cheap way:
+      the export control states the model size in mm. 3MF (units declared in the file)
+      is a candidate for a later wave — see Deferred below.
+- [x] Minimum printable feature size? **Out of scope for Wave 1**, deferred rather than
+      guessed — see Deferred below.
+
+## Deferred (not blocking Wave 1)
+
+- **3MF export.** Explicit units, so a mis-scaled print becomes impossible rather than
+  merely unlikely.
+- **Minimum feature size handling.** At small model sizes, individual building walls
+  fall below a typical 0.4 mm nozzle. Options are to warn, auto-thicken, or leave it to
+  the user's slicer. Needs a real print to decide, not a guess.
+- **Hollowing / infill-friendly base.** A solid terrain block prints slowly and uses a
+  lot of filament; a shelled version would print faster. Only worth doing once someone
+  has actually printed one.
+
+## Waves
+
+| Wave | File | Demo-state | Status |
+|------|------|------------|--------|
+| Wave 1 | waves/display-and-export-wave-1.md | Selecting "No Texture" shows a grey model with the height profile and fetches no map tiles; exporting STL produces a watertight solid — terrain only from *Generate 3D Map*, terrain plus buildings from *Generate Cityscape* — at a stated size in millimetres. | planned |
+
+Further work (the open questions above, plus the existing `TODO.md` backlog) will be
+promoted to waves as it is picked up.
