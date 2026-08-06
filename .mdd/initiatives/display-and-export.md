@@ -3,7 +3,7 @@ id: display-and-export
 title: 3dmap2 Display Modes & Printable Export
 status: active
 version: 1
-hash: cdc26764
+hash: 94417cc9
 created: 2026-08-04
 ---
 
@@ -88,7 +88,7 @@ own rather than as a three-feature batch.
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
 | Wave 1 | waves/display-and-export-wave-1.md | Selecting "No Texture (Grey Model)" renders terrain and buildings as a plain grey model whose relief is readable from shading alone, fetches zero map tiles, and leaves the terrain heightmap untouched. | complete |
-| Wave 2 | waves/display-and-export-wave-2.md | `npm run print:sample` writes an STL from real terrain that opens in a slicer as one closed solid — zero boundary edges, zero non-manifold edges — at the requested millimetre size, with a base, and with buildings included when supplied. | planned |
+| Wave 2 | waves/display-and-export-wave-2.md | `npm run print:sample` writes an STL from real terrain that opens in a slicer as one closed solid — zero boundary edges, zero non-manifold edges — at the requested millimetre size, with a base, and with buildings included when supplied. | complete |
 | Wave 3 | waves/display-and-export-wave-3.md | Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only from *Generate 3D Map*, terrain plus buildings from *Generate Cityscape* — and re-loading the file confirms zero boundary edges. | planned |
 | Wave 4 | waves/display-and-export-wave-4.md | Exporting a dense city at a chosen print detail level produces an STL under a stated triangle budget that is still watertight, opens in a slicer without repair, and reports how much height accuracy was traded away. | planned |
 

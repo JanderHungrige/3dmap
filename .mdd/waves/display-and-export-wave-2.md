@@ -3,11 +3,11 @@ id: display-and-export-wave-2
 title: "Wave 2: Printable solid builder"
 initiative: display-and-export
 initiative_version: 1
-status: in_progress
+status: complete
 depends_on: none
 demo_state: "Running `npm run print:sample` writes an STL from real terrain that opens in a slicer or mesh viewer as one closed solid — zero boundary edges, zero non-manifold edges — at the requested millimetre size, with a base to stand on, and with buildings included when they are supplied."
 created: 2026-08-04
-hash: a284b32c
+hash: 71cf25b8
 ---
 
 # Wave 2: Printable solid builder
@@ -18,6 +18,13 @@ or mesh viewer as **one closed solid** — zero boundary edges, zero non-manifol
 at the requested millimetre size, with a base to stand on, and with buildings included
 when they are supplied.
 *(This wave is not complete until this can be manually demonstrated.)*
+
+**Verified 2026-08-04.** The user opened the generated STL in a slicer and it was
+accepted. Note the first artifact shipped for this check was wrong — the buildings were
+invisible because `scripts/print-sample.ts` passed `terrainImageData: null` and
+`useRealScale: false` (the branch the app never uses). The builder was correct
+throughout; the demo script was not. See doc 17 for the full account and the latent
+app-side scale bug it surfaced.
 
 **Why this wave has a CLI demo-state.** The builder is a pure module with no UI; Wave 3
 is what puts it behind the Save button. Rather than declare a wave that cannot be shown,
