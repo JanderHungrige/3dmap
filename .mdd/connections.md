@@ -1,6 +1,6 @@
 ---
-generated: 2026-08-04
-doc_count: 16
+generated: 2026-08-06
+doc_count: 17
 connection_count: 16
 overlap_count: 11
 ---
@@ -16,6 +16,9 @@ Cityscape
 Display
 └── Modes
     └── 16-no-texture-mode  complete
+Export
+└── Printable
+    └── 17-printable-solid-builder  complete
 Platform
 └── Deployment
     ├── 01-standalone-build-health  complete
@@ -48,6 +51,7 @@ graph TD
   n14["14-merged-buildings-mesh"]:::complete
   n15["15-building-lifecycle-and-disposal"]:::complete
   n16["16-no-texture-mode"]:::complete
+  n17["17-printable-solid-builder"]:::complete
   n01["01-standalone-build-health"]:::complete
   n02["02-dockerfile"]:::complete
   n03["03-local-compose"]:::complete
@@ -89,7 +93,7 @@ graph TD
 | `components/CanvasControls.tsx` | 01-standalone-build-health, 12-renderer-runtime-tuning |
 | `components/CityscapeMap.tsx` | 14-merged-buildings-mesh, 16-no-texture-mode, 11-terrain-filter-worker, 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning |
 | `components/MapCanvas.tsx` | 16-no-texture-mode, 11-terrain-filter-worker, 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning |
-| `lib/buildingGeometry.ts` | 13-building-geometry-builder, 15-building-lifecycle-and-disposal |
+| `lib/buildingGeometry.ts` | 13-building-geometry-builder, 15-building-lifecycle-and-disposal, 17-printable-solid-builder |
 | `lib/terrainFilters.ts` | 09-fast-hampel-filter, 11-terrain-filter-worker |
 | `lib/useMergedBuildings.ts` | 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal |
 | `lib/useTerrainData.ts` | 16-no-texture-mode, 11-terrain-filter-worker, 10-memoized-terrain-pipeline |
