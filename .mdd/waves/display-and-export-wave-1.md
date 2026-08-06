@@ -3,11 +3,11 @@ id: display-and-export-wave-1
 title: "Wave 1: No-texture grey model mode"
 initiative: display-and-export
 initiative_version: 1
-status: in_progress
+status: complete
 depends_on: none
 demo_state: "Selecting \"No Texture (Grey Model)\" renders terrain and buildings as a plain grey model whose relief is readable from shading alone, fetches zero map tiles, and leaves the terrain heightmap untouched."
 created: 2026-08-04
-hash: 9336f222
+hash: 0b534071
 ---
 
 # Wave 1: No-texture grey model mode

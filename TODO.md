@@ -56,6 +56,15 @@ change:
 
 ## Correctness / maintenance
 
+### 0. Normalized-scale mode has a terrain/building scale mismatch
+`app/page.tsx:24` hardcodes `useRealScale = true` ("Always use Real Scale mode"), which
+is the only branch where terrain displacement and building base elevation share a scale
+factor. In the `false` branch, terrain uses a computed `baseScale` (range normalised to
+25% of plane width, offset by `minElevation`) while buildings use a fixed `0.01` with no
+offset — a ~4x disagreement on a high-relief terrain, with buildings floating above the
+ground. Harmless today because the branch is unreachable; **must be fixed before any UI
+re-exposes normalized scale.** Found while building the printable solid (doc 17).
+
 ### 4. Rayshader render route is a placeholder
 `app/api/rayshader-render/route.ts` returns fake SVGs and hardcodes a local-machine R
 path (`/Users/jwh/miniconda3/envs/3dmap/bin/Rscript`) that cannot exist on the server.
