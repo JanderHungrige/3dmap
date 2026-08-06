@@ -39,6 +39,14 @@ security_read_sites: []
 known_issues:
   - "Buildings clipped at the bbox edge can extend past the terrain's skirt and float
     outside the ground solid. Not seen in the fixture, but bboxClip can produce it."
+  - "LATENT APP BUG (pre-existing, not introduced here): in the `useRealScale: false`
+    branch, terrain displacement uses a computed baseScale (elevation range normalised to
+    25% of plane width, offset by minElevation) while building base elevation uses a fixed
+    0.01 factor with no min offset. On a 975 m-relief terrain that is a ~4x scale
+    disagreement and buildings float far above the ground. Invisible today because
+    app/page.tsx:24 hardcodes useRealScale = true, where both paths share the horizontal
+    scale factor and agree. Anything that re-enables the normalized-scale control must fix
+    this first."
   - "The whole-model check cannot distinguish a genuinely broken mesh from two closed
     volumes that touch. Strict manifoldness is therefore asserted per volume — the ground
     solid, and each building — rather than on the union."
@@ -132,25 +140,45 @@ optionally adds the 150-building fixture, writes a binary STL, and exits non-zer
 result is not printable.
 
 ```
-terrain grid   : 64x64
+terrain grid   : 128x128
 buildings      : yes (3944 triangles)
-triangles      : 12904
-size           : 150.0 x 140.6 x 40.5 mm (base 3 mm)
+triangles      : 38248
+size           : 150.0 x 65.2 x 25.1 mm (base 3 mm)
 
 whole model (ground + every building — a set of closed volumes):
   boundary edges   : 0   PASS
-  signed volume    : 467956.4 mm^3   PASS
-  coincident faces : 107 edges shared by touching buildings (expected)
+  signed volume    : 105174.6 mm^3   PASS
+  coincident faces : 3 edges shared by touching buildings (expected)
 
 ground solid on its own (must be strictly manifold):
   boundary edges     : 0   PASS
   non-manifold edges : 0   PASS
   inconsistent edges : 0   PASS
-
-wrote print-sample.stl (630 KB)
 ```
 
-Terrain-only runs identically clean at 0/0/0.
+Terrain-only runs identically clean at 0/0/0. Buildings stand **7.23 mm above the
+highest terrain point** — the check that the sample is actually demonstrating something.
+
+### The sample script was wrong before that (2026-08-04)
+
+The first version produced a file where **the buildings were invisible**, which the user
+caught by opening it. Two defects, both in the demo script rather than the builder:
+
+1. It passed `terrainImageData: null`, so every building's base elevation was 0 while the
+   terrain rose to 2.5 world units — the buildings were buried inside the hillside.
+2. It passed `useRealScale: false`. That is the branch the app never uses (see
+   `known_issues`), and the one where terrain and building vertical scales disagree.
+
+It also framed the model on the full Manhattan bbox while the fixture is only the *first*
+150 of 10,540 buildings, covering 35% × 16% of it — so even unburied they would have been
+a small cluster on mostly-empty ground. And the synthetic terrain had 975 m of relief,
+which at real scale dwarfs 50 m buildings.
+
+The script now mirrors the app exactly: real scale, terrain passed through so base
+elevations follow the ground, city-appropriate relief (~90 m), and the frame cropped to
+the fixture's own extent. **Lesson for Wave 3:** the export must take geometry from the
+scene, which already has the app's scale baked in — recomputing it independently is how
+this went wrong.
 
 `lib/__tests__/printableSolid.test.ts` — 20 tests: closed and outward-facing at 2×2,
 3×5, 8×8, 16×12 and 64×64; flat terrain; the 1×1 degenerate grid; that a bare displaced
