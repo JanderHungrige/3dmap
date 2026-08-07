@@ -14,12 +14,34 @@ cd "$ROOT"
 ENV_FILE="${1:?usage: auto-deploy.sh <env-file> (e.g. deploy/.env.prod)}"
 [ -f "$ENV_FILE" ] || { echo "✖ no such env-file: $ENV_FILE" >&2; exit 1; }
 
-# Serialize across all invocations (cron fires this for both prod AND dev). Two overlapping
-# runs racing the same image pull corrupt the containerd content store — a single global
-# lock makes a slow pull skip the next tick instead of racing it.
-exec 9>/tmp/3dmap-auto-deploy.lock
-if ! flock -n 9; then
-  echo "auto-deploy: another run holds the lock — skipping this tick"
+# Host-wide lock shared by EVERY auto-deploy run on this box — both 3dmap2 environments
+# AND the sibling projects (battlefuel, funding-tender-tracker, …). They all share ONE
+# dockerd/containerd, so a pull in one project racing a `docker image prune` in another
+# corrupts the content store. Every project's script must point at this exact path.
+#
+# This file used to use its own `/tmp/3dmap-auto-deploy.lock`, which serialised 3dmap2
+# against itself and nothing else — so battlefuel's and funding-tender-tracker's
+# minute-by-minute prunes ran straight through a 3dmap2 pull. That is what made the
+# rayshader renderer image unpullable on 2026-08-08: four attempts, four extraction
+# failures on the same base layer, each naming a different just-written file as missing
+# (`link .../zipinfo`, `mkdir .../rocker_scripts`, `lchown .../libLLVM.so.19.1`,
+# `lchown .../liblapack.a`). Taking the project-local lock by hand did not help, for
+# exactly this reason. battlefuel had already learned this in 2026-07 and standardised
+# on the shared path; 3dmap2 simply never joined.
+#
+# WAIT for the lock rather than skip: `flock -n` starves a contended environment for many
+# ticks, so a stale image never rolls. Waiting queues the tick instead.
+#
+# A manual pull needs the same protection:
+#   flock -w 300 /tmp/docker-image-deploy.lock docker pull <image>
+LOCK="/tmp/docker-image-deploy.lock"
+LOCK_WAIT_S=90
+if ! exec 9>>"$LOCK" 2>/dev/null; then
+  echo "auto-deploy: cannot open lock file $LOCK — check permissions" >&2
+  exit 1
+fi
+if ! flock -w "$LOCK_WAIT_S" 9; then
+  echo "auto-deploy: lock busy for ${LOCK_WAIT_S}s — skipping this tick"
   exit 0
 fi
 
@@ -30,22 +52,15 @@ COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.app.yml)
 "${COMPOSE[@]}" pull --quiet app
 "${COMPOSE[@]}" up -d app
 
-# Reclaim space from superseded image layers — but only ones that have been dangling a
-# while.
+# Reclaim space from superseded image layers — belt and braces alongside the shared lock.
 #
-# The unfiltered form ran here every minute and corrupted every attempt to pull the
-# rayshader renderer image (2026-08-08). `docker image prune -f` deletes dangling layers
-# across the WHOLE host, and a layer being extracted right now is not yet referenced by
-# any tag — so a pull that takes longer than one minute has its half-written snapshot
-# deleted underneath it. The symptom is an extraction failure naming a file that should
-# exist: "link .../zipinfo", "mkdir .../rocker_scripts", "lchown .../libLLVM.so.19.1:
-# no such file or directory", and a different file each attempt.
+# `docker image prune -f` deletes dangling layers across the WHOLE host, and a layer being
+# extracted right now is not yet referenced by any tag, so it is exactly the sort of thing
+# that must never run beside someone else's pull. The shared lock above is the real
+# protection; `until=24h` is a second line of defence for anything that reaches this
+# daemon without holding it — a manual `docker pull` in another shell, say.
 #
-# This was never specific to this project: any concurrent pull on this box, including
-# BattleFuel's and Förderung's, was exposed to the same one-minute window.
-#
-# `until=24h` keeps the space-reclaim intent while making it impossible to touch anything
-# a running pull cares about. The flock above still only serialises auto-deploy against
-# itself; a manual pull that wants the same protection should take the lock explicitly:
-#   flock /tmp/3dmap-auto-deploy.lock docker pull <image>
+# Both were needed to explain 2026-08-08: the filter alone did not fix the failing pull,
+# because the interference was coming from *other projects'* crons, which this file's
+# private lock never held.
 docker image prune -f --filter "until=24h" >/dev/null 2>&1 || true

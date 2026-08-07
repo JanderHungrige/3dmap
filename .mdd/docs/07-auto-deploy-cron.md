@@ -20,15 +20,19 @@ integration_contracts: []
 satisfies_contracts: []
 security_read_sites: []
 known_issues:
-  - "(fixed 2026-08-08) The final `docker image prune -f` was unfiltered and ran every
-    minute, deleting dangling layers across the whole host — including the half-written
-    snapshots of any pull still in progress. Any image taking longer than one minute to
-    extract was corrupted, in ANY project on the box, not just this one. It made the
-    5 GB rayshader renderer image unpullable: three attempts, three different extraction
-    errors (`link .../zipinfo`, `mkdir .../rocker_scripts`, `lchown .../libLLVM.so.19.1`),
-    all `no such file or directory` on files that had just been written. Now filtered
-    with `until=24h`. The flock only ever serialised auto-deploy against itself; a manual
-    pull wanting the same protection must take the lock explicitly."]
+  - "(fixed 2026-08-08) This script used its own lock, `/tmp/3dmap-auto-deploy.lock`,
+    instead of the host-wide `/tmp/docker-image-deploy.lock` that battlefuel's copy
+    standardised on in 2026-07 and documents as mandatory for EVERY project on the box.
+    All projects share one dockerd, so 3dmap2 was serialised only against itself while
+    battlefuel's and funding-tender-tracker's minute-by-minute `docker image prune`
+    ran straight through its pulls. That made the 1.36 GB rayshader renderer image
+    unpullable: four attempts, four extraction failures on the same base layer, each
+    naming a different just-written file as missing. Taking the project-local lock by
+    hand did not help, which is what finally identified the cause. Now on the shared
+    lock, waiting rather than skipping."
+  - "(fixed 2026-08-08) The final `docker image prune -f` was unfiltered. Now
+    `--filter until=24h`, as a second line of defence for anything reaching the daemon
+    without the shared lock."
 sister_projects: ["/Users/jwh/Code/funding-tender-tracker (script copied from here)"]
 ---
 
