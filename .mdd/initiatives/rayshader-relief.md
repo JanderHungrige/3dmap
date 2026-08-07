@@ -2,8 +2,8 @@
 id: rayshader-relief
 title: Rayshader relief — server-side rendering, painted on the live terrain
 status: active
-version: 2
-hash: dcadea57
+version: 4
+hash: 19471485
 created: 2026-08-07
 ---
 
@@ -105,10 +105,23 @@ Note the filtered heightmap is at **tile resolution**, not `meshResolution` — 
 samples it bilinearly. So this gives the relief *more* detail than the geometry, which is
 the right way round: shading is what carries detail the mesh cannot.
 
-**Consequence worth naming: the service stops needing GDAL.** No tile fetching means no
-`terra`, no PROJ/GEOS, no Mapbox token in the render container and no network egress from
-it. The image shrinks to R + rayshader + png, the build gets much faster, and the attack
-surface drops to a container that only accepts an array and returns a PNG.
+**Correction (2026-08-07, verified against the installed package tree).** An earlier
+version of this doc claimed the decision lets the container drop GDAL. **It does not.**
+`rayshader` Imports `raster`, which Imports `terra (>= 1.8-5)`, whose
+`SystemRequirements` are `GDAL (>= 2.2.3), GEOS, PROJ`. The geospatial stack is in the
+image whether or not a single line of our code calls it.
+
+What the decision *does* still buy — and this was always the point:
+
+- **No Mapbox token in the render container**, and no credential to leak from it.
+- **No network egress at all.** It takes an array and returns a PNG; it can run with
+  `--network none`, which is a property worth asserting in a test.
+- **No second projection/crop computation** that has to agree with the app's.
+
+What it does **not** buy: a smaller or faster-building image. Since GDAL arrives anyway,
+the right base is **`rocker/geospatial`**, which ships GDAL/PROJ/GEOS and a prebuilt
+`terra` — turning an unavoidable cost into a build step already done for us rather than a
+long compile.
 
 Transport: the heightmap is large (a 1511 × 1623 grid is ~9.8 M values). It is sent as a
 **16-bit encoded PNG** rather than JSON — lossless at decimetre precision, a few MB
@@ -163,7 +176,7 @@ is an informed choice rather than a dare.
 
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/rayshader-relief-wave-1.md | The renderer runs headless in its own GDAL-free container and turns a supplied heightmap into a relief PNG, and a calibration run on the real host reports measured peak RAM and wall time across matrix sizes — yielding the bytes-per-pixel and seconds-per-pixel constants the ladder is derived from. | planned |
+| Wave 1 | waves/rayshader-relief-wave-1.md | One command builds the render container and turns a supplied heightmap into a rayshader relief PNG with the network switched off — and a calibration sweep reports peak RAM and wall time per stage across matrix sizes, producing the fitted cost constants every later quality decision depends on. | planned |
 | Wave 2 | waves/rayshader-relief-wave-2.md | The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache. | planned |
 | Wave 3 | waves/rayshader-relief-wave-3.md | Choosing "Rayshader Relief" and a quality level renders the shaded terrain from the app's own filtered heightmap, paints it on the mesh in provably correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout — including while a render is running. | planned |
 | Wave 4 | waves/rayshader-relief-wave-4.md | Both containers deploy to dev and prod unattended through the existing CI and cron, with memory and CPU limits proven to keep a "crazy" render from disturbing the other stacks on the box, and the retired 2D poster path removed. | planned |
@@ -190,9 +203,11 @@ the earlier waves can be exercised on the host by hand.
 - **`frameloop="demand"` (doc 12).** Applying the texture is not a repaint on its own;
   it needs `invalidate()`, the same as every other texture swap.
 - **The render service never reaches the network.** It receives a heightmap and returns a
-  PNG. No tile fetching, no Mapbox token, no GDAL/PROJ/GEOS, no egress. If a wave finds
-  itself adding `terra` back, the extent-agreement argument above has been lost and the
-  design has drifted.
+  PNG — no tile fetching, no Mapbox token, no egress; it should run under
+  `--network none`. GDAL/PROJ/GEOS are unavoidably *present* (via rayshader → raster →
+  terra) but nothing of ours may call them: if a wave finds itself projecting or fetching
+  tiles in the service, the extent-agreement argument above has been lost and the design
+  has drifted.
 - **Navigation must stay smooth while a render is in flight.** The render happens in
   another container; nothing on the main thread may block on it. Polling is cheap and
   must not invalidate the frame loop.
