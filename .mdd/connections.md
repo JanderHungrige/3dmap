@@ -1,8 +1,8 @@
 ---
-generated: 2026-08-06
-doc_count: 18
-connection_count: 14
-overlap_count: 4
+generated: 2026-08-07
+doc_count: 19
+connection_count: 15
+overlap_count: 5
 ---
 
 # Connections
@@ -18,6 +18,8 @@ Generated from `.mdd/docs/*.md` frontmatter only.
 │       ├── Buildings  14-merged-buildings-mesh  complete
 │       └── Buildings  15-building-lifecycle-and-disposal  complete
 ├── Display
+│   ├── Controls
+│   │   └── Controls  19-controls-panel-ux  complete
 │   └── Modes
 │       └── Modes  16-no-texture-mode  complete
 ├── Export
@@ -66,6 +68,7 @@ graph TD
   d16[16-no-texture-mode]:::complete
   d17[17-printable-solid-builder]:::complete
   d18[18-printable-export-wiring]:::complete
+  d19[19-controls-panel-ux]:::complete
 
   d02 --> d01
   d03 --> d02
@@ -84,6 +87,7 @@ graph TD
   d14 --> d13
   d15 --> d14
   d18 --> d17
+  d19 --> d18
 
   classDef complete fill:#00e5cc,color:#000
   classDef in_progress fill:#ffaa00,color:#000
@@ -100,6 +104,7 @@ Files referenced by 2+ docs:
 | `components/CityscapeMap.tsx` | 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal, 16-no-texture-mode, 18-printable-export-wiring |
 | `components/MapCanvas.tsx` | 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning, 16-no-texture-mode, 18-printable-export-wiring |
 | `components/CanvasControls.tsx` | 12-renderer-runtime-tuning, 18-printable-export-wiring |
+| `components/ControlsPanel.tsx` | 18-printable-export-wiring, 19-controls-panel-ux |
 | `lib/buildingGeometry.ts` | 13-building-geometry-builder, 17-printable-solid-builder, 18-printable-export-wiring |
 
 ## Warnings
