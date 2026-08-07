@@ -1,6 +1,7 @@
 'use client';
 
-import { useControls, button } from 'leva';
+import { useControls, button, Leva } from 'leva';
+import { LEVA_GOLD_THEME } from '@/lib/levaTheme';
 import { FilterMethod } from '@/lib/terrainFilters';
 import type { TextureType } from '@/lib/useTerrainData';
 import {
@@ -12,6 +13,16 @@ import { useRef } from 'react';
 
 type ExportFormat = 'jpeg' | 'png' | 'glb' | 'obj' | 'stl' | 'svg';
 const DEFAULT_EXPORT_FORMAT: ExportFormat = 'png';
+
+/**
+ * The only formats the millimetre settings mean anything for.
+ *
+ * PNG and JPEG are framebuffer captures — their size is the canvas resolution. GLB
+ * exports the live scene in world units, as a visualisation format. SVG is a wireframe.
+ * Only STL and OBJ go through `buildPrintableSolid`, which is the sole reader of
+ * `modelWidthMm` and `baseThicknessMm`, so the two controls are shown only for those.
+ */
+const PRINTABLE_FORMATS: readonly ExportFormat[] = ['stl', 'obj'];
 
 interface ControlsPanelProps {
   textureType: TextureType;
@@ -177,13 +188,16 @@ export default function ControlsPanel({
         exportFormat.current = value as ExportFormat;
       },
     },
-    // STL and OBJ only. STL carries no unit, so the printed object is whatever size the
-    // slicer assumes — naming the millimetres here is what makes the export concrete.
+    // Shown only for STL and OBJ. `render` reads the store directly, so the visibility
+    // follows the dropdown without any React state — the same reason the Save button
+    // reads refs. STL carries no unit, so the printed object is whatever size the slicer
+    // assumes; naming the millimetres is what makes the export concrete.
     'Model size (mm)': {
       value: DEFAULT_MODEL_WIDTH_MM,
       min: 20,
       max: 500,
       step: 1,
+      render: (get) => PRINTABLE_FORMATS.includes(get('Export Format') as ExportFormat),
       onChange: (value) => {
         printSettings.current.modelWidthMm = value as number;
       },
@@ -193,6 +207,7 @@ export default function ControlsPanel({
       min: 0.5,
       max: 20,
       step: 0.5,
+      render: (get) => PRINTABLE_FORMATS.includes(get('Export Format') as ExportFormat),
       onChange: (value) => {
         printSettings.current.baseThicknessMm = value as number;
       },
@@ -200,6 +215,8 @@ export default function ControlsPanel({
     'Save': button(() => handleExport()),
   });
 
-  return null;
+  // Rendering the panel explicitly is what lets it be themed — left implicit, Leva
+  // auto-mounts its own with the stock blue.
+  return <Leva theme={LEVA_GOLD_THEME} />;
 }
 
