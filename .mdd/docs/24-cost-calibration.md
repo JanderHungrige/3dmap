@@ -15,7 +15,7 @@ models: []
 test_files:
   - scripts/r/tests/test_fit_cost_model.R
 data_flow: greenfield
-last_synced: 2026-08-07
+last_synced: 2026-08-08
 status: complete
 phase: all
 mdd_version: 11
@@ -29,7 +29,15 @@ satisfies_contracts:
     status: done
     verified_at: "scripts/calibrate.sh:89"
 security_read_sites: []
-known_issues: []
+known_issues:
+  - "derive_ladder() divides usable memory by bytes-per-pixel without subtracting the
+    fitted intercept (163 MB on the host). At small memory budgets that overstates the
+    safe pixel count by roughly a third of the allowance. Harmless while the ladder is
+    bound by source resolution, but must be corrected before a memory-bound ladder is
+    offered to users in Wave 2."
+  - "The host sweep of 2026-08-08 topped out at 768 px and so reported bound_by: source.
+    The machine's real ceiling is still unmeasured; a wider sweep is needed before the
+    `crazy` level means anything."
 sister_projects: []
 ---
 
@@ -121,7 +129,51 @@ model's *shape*. The host run supplies the coefficients.
 - **The fit reports its residuals.** A model nobody checked is a guess with extra steps.
 - **Concurrency 1.** The sweep runs one render at a time, as production will.
 
-## Harness validated (2026-08-07, emulated — numbers are NOT the model)
+## Measured on the host (2026-08-08) — these are the real constants
+
+Netcup VPS, 2 vCore / 4 GB, native amd64. `SIZES="256 512 768" RUN_MEMORY=800m`:
+
+```
+  256 x 256   relief=300    peak=184360960   total=1.304s
+  512 x 512   relief=300    peak=373379072   total=5.165s
+  768 x 768   relief=300    peak=527474688   total=10.678s
+  256 x 256   relief=1500   peak=178552832   total=1.407s
+  512 x 512   relief=1500   peak=355598336   total=5.859s
+  768 x 768   relief=1500   peak=510849024   total=10.669s
+
+  bytes/pixel   : 626.6      (intercept 163.4 MB, residual 7.69 %)
+  seconds/pixel : 1.757e-05  (residual 6.32 %)
+  runs fitted   : 6   failed: 0
+  bound by      : source
+```
+
+### Roughness does not matter — the open research question is answered
+
+The sweep deliberately ran two relief amplitudes five times apart, because `ray_shade`
+exits early when a ray escapes the heightfield and smooth ground was expected to be
+systematically cheaper. It is not: 10.678 s versus 10.669 s at 768 px, and no consistent
+direction at the smaller sizes. **The model needs no roughness term.** One constant is
+enough, which is the simpler answer and the one the data supports.
+
+### The emulation penalty was real, and large
+
+Locally under QEMU: 1.361e-04 s/px. Natively here: 1.757e-05. A factor of **7.7**. Had
+the local figures been taken as the model, every duration shown in the UI would have been
+wrong by nearly an order of magnitude — which is precisely why doc 23 refuses to record
+emulated timings as measurements.
+
+### Not yet the ceiling
+
+`bound by: source` means the ladder is limited by the largest matrix in the sweep, not by
+the machine. At 800 MB the memory bound works out around 915 px, so 768 px never tested
+the box. A wider sweep is needed before Wave 2 can offer a `crazy` level that means
+anything.
+
+Note also that `derive_ladder()` divides usable memory by bytes-per-pixel **without**
+subtracting the 163 MB intercept — at small budgets that is optimistic by roughly a
+third of the allowance, and should be corrected when the ceiling is established.
+
+## Harness validated earlier (2026-08-07, emulated — those numbers were NOT the model)
 
 A three-point sweep proved the pipeline end to end:
 
