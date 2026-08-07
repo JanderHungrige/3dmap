@@ -7,7 +7,7 @@ status: in_progress
 depends_on: display-and-export-wave-2
 demo_state: "Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only when the scene came from Generate 3D Map, terrain plus buildings when it came from Generate Cityscape — and re-loading the downloaded file confirms zero boundary edges."
 created: 2026-08-04
-hash: 5c6b04b9
+hash: 45a7625c
 ---
 
 # Wave 3: Printable export wiring
@@ -77,7 +77,16 @@ assume a recent frame.
   `|| scene.children.find(c => c.type === 'Mesh')` fallback — which would export the
   first arbitrary mesh as if it were the terrain — is removed.
 
-## Found while wiring
+## Found while wiring — 2: Save only ever exported PNG
+
+Reported from the running app. `ControlsPanel` kept the chosen format in `useState`, and
+Leva registers a `button`'s callback **once**, on the render that created it — so Save's
+closure held the initial `'png'` forever. Picking STL updated the dropdown and the state
+and still downloaded `terrain-map.png`; no format but the default had ever been reachable
+from the UI. Fixed by moving `exportFormat` into a ref read at click time, pinned by
+`lib/__tests__/controlsPanelExport.test.tsx` (5 of its 6 cases failed before the fix).
+
+## Found while wiring — 1
 
 The first STL the running app produced had **8 boundary edges**, all in the plane
 `z = -75`. Cause: `bboxClip` shaved a building straddling the bbox edge into a sliver,
