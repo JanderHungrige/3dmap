@@ -10,7 +10,7 @@ routes: []
 models: []
 test_files: []
 data_flow: greenfield
-last_synced: 2026-07-11
+last_synced: 2026-08-08
 status: complete
 phase: all
 mdd_version: 11
@@ -19,7 +19,16 @@ path: Platform/Deployment
 integration_contracts: []
 satisfies_contracts: []
 security_read_sites: []
-known_issues: []
+known_issues:
+  - "(fixed 2026-08-08) The final `docker image prune -f` was unfiltered and ran every
+    minute, deleting dangling layers across the whole host — including the half-written
+    snapshots of any pull still in progress. Any image taking longer than one minute to
+    extract was corrupted, in ANY project on the box, not just this one. It made the
+    5 GB rayshader renderer image unpullable: three attempts, three different extraction
+    errors (`link .../zipinfo`, `mkdir .../rocker_scripts`, `lchown .../libLLVM.so.19.1`),
+    all `no such file or directory` on files that had just been written. Now filtered
+    with `until=24h`. The flock only ever serialised auto-deploy against itself; a manual
+    pull wanting the same protection must take the lock explicitly."]
 sister_projects: ["/Users/jwh/Code/funding-tender-tracker (script copied from here)"]
 ---
 

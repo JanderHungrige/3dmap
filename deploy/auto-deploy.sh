@@ -30,5 +30,22 @@ COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.app.yml)
 "${COMPOSE[@]}" pull --quiet app
 "${COMPOSE[@]}" up -d app
 
-# Reclaim space from superseded image layers.
-docker image prune -f >/dev/null 2>&1 || true
+# Reclaim space from superseded image layers — but only ones that have been dangling a
+# while.
+#
+# The unfiltered form ran here every minute and corrupted every attempt to pull the
+# rayshader renderer image (2026-08-08). `docker image prune -f` deletes dangling layers
+# across the WHOLE host, and a layer being extracted right now is not yet referenced by
+# any tag — so a pull that takes longer than one minute has its half-written snapshot
+# deleted underneath it. The symptom is an extraction failure naming a file that should
+# exist: "link .../zipinfo", "mkdir .../rocker_scripts", "lchown .../libLLVM.so.19.1:
+# no such file or directory", and a different file each attempt.
+#
+# This was never specific to this project: any concurrent pull on this box, including
+# BattleFuel's and Förderung's, was exposed to the same one-minute window.
+#
+# `until=24h` keeps the space-reclaim intent while making it impossible to touch anything
+# a running pull cares about. The flock above still only serialises auto-deploy against
+# itself; a manual pull that wants the same protection should take the lock explicitly:
+#   flock /tmp/3dmap-auto-deploy.lock docker pull <image>
+docker image prune -f --filter "until=24h" >/dev/null 2>&1 || true
