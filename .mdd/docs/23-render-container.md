@@ -14,7 +14,7 @@ models: []
 test_files:
   - scripts/r/tests/container_smoke.sh
 data_flow: greenfield
-last_synced: 2026-08-07
+last_synced: 2026-08-08
 status: complete
 phase: all
 mdd_version: 11
@@ -36,9 +36,56 @@ and no way to reach the network. A sidecar rather than part of the Next.js image
 app's build stays fast, a heavy C++ dependency tree stays isolated, and the renderer can
 be memory-capped and restarted independently.
 
+## Multi-stage: 5.19 GB → 1.36 GB
+
+The single-stage version could not be pulled onto the host. Every attempt died mid-stream
+at a *different* layer, with errors like `link .../unzip .../zipinfo: no such file or
+directory` — containerd unpacks each layer **while streaming it**, so a truncated
+download leaves a half-applied snapshot whose tar hardlinks point at files that were
+never written. Three parallel downloads of a 5 GB image over a saturated link made that
+likely rather than rare.
+
+`rocker/geospatial` carries RStudio, the tidyverse and a full LaTeX install. None of it
+shades a heightmap. The build stage keeps them; the runtime stage is `rocker/r-ver:4.4.2`
+— same R version, same Ubuntu release (mandatory: the copied packages contain objects
+linked against this distribution's libraries).
+
+### The isolation that makes the copy safe
+
+`.libPaths('/build/lib')` alone is **not** enough, and getting this wrong produced a
+working build and a broken image. `.libPaths(x)` sets the path to
+`unique(c(x, .Library.site, .Library))` — it *re-appends* the site library. With
+rocker/geospatial's preinstalls still visible, `install.packages` saw `progress` (a
+rayshader Import) as already present and never wrote it into `/build/lib`; the runtime
+image then could not load rayshader at all.
+
+`R_LIBS_SITE=/build/lib` empties `.Library.site` and forces every dependency to land in
+the directory that gets copied. A load test in the builder — seeing only `/build/lib`,
+exactly as the runtime stage will — now fails the build instead of the image.
+
+### The runtime package list derives itself
+
+The first attempt hardcoded the apt packages and was wrong within one build: it had been
+derived by inspecting a *different* image, and missed `libwebpmux`, which `ragg` needs.
+
+The builder now computes the list from the binaries that actually ship — `ldd` over every
+`.so` under `/build/lib`, each library mapped back through `dpkg -S` — and hands the file
+to the runtime stage. 110 packages on the current tree. It cannot drift, because it is
+computed from the same directory that gets copied.
+
+One detail that silently breaks this: `ldd` reports the usrmerge path `/lib/...` while
+dpkg records `/usr/lib/...`, so without a rewrite the mapping matches almost nothing and
+the list comes back near-empty. The `sed` is load-bearing.
+
+Known gap: `ldd` sees *linked* libraries, not ones opened later via `dlopen` (GDAL's
+format plugins, say). Nothing here calls GDAL, so it is theoretical for this renderer —
+but it is why the smoke test renders a real heightmap rather than only loading the
+library.
+
 ## The base image is forced, not chosen
 
-`rocker/geospatial:4.4.2`, because the dependency tree leaves no alternative:
+`rocker/geospatial:4.4.2` **as the build stage**, because the dependency tree leaves no
+alternative:
 
 ```
 rayshader → Imports raster → Imports terra (>= 1.8-5)
@@ -59,7 +106,8 @@ drifted.
 
 | Layer | Why |
 |-------|-----|
-| `rocker/geospatial:4.4.2` | GDAL/GEOS/PROJ and a prebuilt `terra` |
+| build: `rocker/geospatial:4.4.2` | GDAL/GEOS/PROJ and a prebuilt `terra` — for *installing*, not for running |
+| runtime: `rocker/r-ver:4.4.2` | same R, same Ubuntu release, without RStudio/tidyverse/LaTeX |
 | `libgl1-mesa-dev`, `libglu1-mesa-dev` | rayshader Imports `rgl`, whose SystemRequirements are "OpenGL and GLU". Nothing calls a 3D function, but the package must load |
 | Posit Package Manager binaries | without it `rayrender` (C++20) and `rayvertex` (C++17) compile from source and the build takes tens of minutes |
 | `RGL_USE_NULL=TRUE` | never create an rgl device; there is no GPU and no X server |
@@ -105,7 +153,7 @@ asserts the properties the wave promised:
 3. the process runs as a non-root uid
 4. no Mapbox token is present in the environment
 
-### Result (2026-08-07, emulated amd64 on Apple Silicon)
+### Result (2026-08-08, multi-stage, emulated amd64 on Apple Silicon)
 
 ```
 PASS rayshader loads
@@ -116,9 +164,9 @@ PASS wrote a relief png (3161 bytes)
 PASS reported per-stage timings
 ```
 
-Image size **5.19 GB**, and the build log shows **19 binary installs, 0 source
-compiles** — confirming the codename fix worked. Timings from this run are emulated and
-deliberately not recorded as measurements.
+Image size **1.36 GB**, down from 5.19 GB. The relief PNG is byte-for-byte the same size
+as the single-stage image produced, which is the point: smaller, not different. Timings
+from this run are emulated and deliberately not recorded as measurements.
 
 ### The smoke test's own bug, worth remembering
 
@@ -130,6 +178,18 @@ output into a variable instead of piping into a short-circuiting reader.
 
 Worth recording because the failure mode is inverted — the test fails when the thing it
 tests works — and a half-hour of image debugging is the natural first response.
+
+### A third, and the reason this file no longer asserts on text
+
+Building the multi-stage image, the smoke test reported `PASS rayshader loads` against an
+image where rayshader **could not load at all**. `R -q -e` echoes the expression it runs
+to stdout, so the check for `ok` matched the `cat('ok')` inside the echoed source. The
+check had been vacuous from the moment it was written; it only became visible when an
+image finally failed.
+
+Every check now uses an **exit status** rather than matching output. Two of this script's
+three false readings came from asserting on text, and exit codes cannot be fooled that
+way.
 
 ### And a second one, which only Linux could show
 

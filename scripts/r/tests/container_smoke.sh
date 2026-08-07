@@ -25,18 +25,23 @@ fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; exit 1; }
 
 echo "Render container smoke test: $IMAGE"
 
-# Output is captured into variables rather than piped into `grep -q`. Under
-# `set -o pipefail`, grep -q exits on its first match, closing the pipe; docker then dies
-# of SIGPIPE and the pipeline reports failure *because the check succeeded*. That cost a
-# debugging round the first time this ran.
+# Two hard-won rules in this file:
+#
+# 1. Capture into a variable; never pipe into `grep -q`. Under `set -o pipefail`, grep -q
+#    exits at its first match, closing the pipe, so `docker run` dies of SIGPIPE and the
+#    pipeline reports failure *because the check succeeded*.
+# 2. Prefer an exit status to matching stdout. `R -q -e` echoes the expression it runs, so
+#    a check for "ok" happily matched the `cat('ok')` in the echoed source and passed
+#    while rayshader was failing to load. Both of this script's early false readings came
+#    from asserting on text; exit codes cannot be fooled that way.
 
 # ---------------------------------------------------------------- 1. library loads
-LOAD_OUT="$(docker run --rm --entrypoint R "$IMAGE" \
-  -q -e "suppressMessages(library(rayshader)); cat('ok')" 2>/dev/null || true)"
-case "$LOAD_OUT" in
-  *ok*) pass "rayshader loads" ;;
-  *)    fail "rayshader does not load — a system library is probably missing" ;;
-esac
+if docker run --rm --entrypoint Rscript "$IMAGE" \
+     -e "suppressMessages(library(rayshader))" >/dev/null 2>&1; then
+  pass "rayshader loads"
+else
+  fail "rayshader does not load — a dependency or system library is missing"
+fi
 
 # ---------------------------------------------------------------- 2. non-root
 UID_IN="$(docker run --rm --entrypoint id "$IMAGE" -u)"
