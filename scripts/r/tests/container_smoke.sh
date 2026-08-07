@@ -13,6 +13,11 @@ set -euo pipefail
 
 IMAGE="${1:-3dmap2-renderer:dev}"
 WORK="$(mktemp -d)"
+# mktemp -d is mode 700 and owned by the host user, while the container runs as uid
+# 10001. On Linux that is a straight permission denial; macOS Docker Desktop masks it
+# entirely because its fuse bind mounts ignore uid, so this only shows up on CI and on
+# the real host.
+chmod 777 "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
 pass() { printf '  \033[32mPASS\033[0m %s\n' "$1"; }

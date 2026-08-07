@@ -131,6 +131,21 @@ output into a variable instead of piping into a short-circuiting reader.
 Worth recording because the failure mode is inverted — the test fails when the thing it
 tests works — and a half-hour of image debugging is the natural first response.
 
+### And a second one, which only Linux could show
+
+The first CI run passed three checks and failed the render. Cause: `mktemp -d` creates
+mode **700** owned by the host user, while the container runs as uid 10001. On Linux that
+is a plain permission denial.
+
+macOS Docker Desktop hides this completely — its fuse bind mounts ignore uid, so the
+identical script passed locally. The same bug would have met the calibration run on the
+Hetzner host, which is exactly where it would have cost the most to diagnose. Both
+`container_smoke.sh` and `calibrate.sh` now `chmod 777` their work directory.
+
+The general lesson for this initiative: **a bind-mount permission test on macOS proves
+nothing about the host.** Anything mounting a directory into the non-root renderer has to
+be exercised on Linux before it is believed.
+
 ## Security
 
 The container is reachable only on the internal docker network (wired in Wave 4), holds

@@ -16,6 +16,11 @@ set -euo pipefail
 IMAGE="${1:-3dmap2-renderer:dev}"
 OUT="${2:-calibration-$(hostname -s).json}"
 WORK="$(mktemp -d)"
+# mktemp -d is mode 700 and owned by the host user, while the container runs as uid
+# 10001. On Linux that is a straight permission denial; macOS Docker Desktop masks it
+# entirely because its fuse bind mounts ignore uid, so this only shows up on CI and on
+# the real host.
+chmod 777 "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
 # Memory ceiling for each run. Generous enough to see the trend, small enough that an
