@@ -33,8 +33,8 @@ satisfies_contracts:
   - from: 18-printable-export-wiring
     function: buildPrintableSolid
     when: "the user exports STL or OBJ"
-    status: pending
-    verified_at: ""
+    status: done
+    verified_at: "lib/sceneExport.ts:116"
 security_read_sites: []
 known_issues:
   - "Buildings clipped at the bbox edge can extend past the terrain's skirt and float
@@ -192,8 +192,13 @@ building list is a no-op.
 `npm test` — **99 tests pass**. `npx tsc --noEmit` clean; `npm run lint` shows only the
 pre-existing `<img>` warning.
 
-## Not yet done
+## Wired in Wave 3
 
-Nothing in the app calls this — doc 18 (Wave 3) wires it to the Save button, which is
-why `satisfies_contracts` is still `pending`. The STL written here has not been through
-a real slicer; that is the one part of the demo-state only you can do.
+Doc 18 connects this to the Save button (`lib/sceneExport.ts:116`), so
+`satisfies_contracts` is now `done`. Wiring it up immediately found a hole this module
+could not have caught on its own: a building `bboxClip` had shaved into a sliver
+extruded into an open shell, putting 8 boundary edges into an otherwise watertight
+model. See doc 18 for the diagnosis and the fix in `lib/buildingGeometry.ts`.
+
+Still outstanding, and still only you can do it: putting the written STL through a real
+slicer.

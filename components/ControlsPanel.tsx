@@ -1,9 +1,28 @@
 'use client';
 
-import { useControls, button } from 'leva';
+import { useControls, button, Leva } from 'leva';
+import { LEVA_GOLD_THEME } from '@/lib/levaTheme';
 import { FilterMethod } from '@/lib/terrainFilters';
 import type { TextureType } from '@/lib/useTerrainData';
-import { useState } from 'react';
+import {
+  DEFAULT_BASE_THICKNESS_MM,
+  DEFAULT_MODEL_WIDTH_MM,
+  type PrintSettings,
+} from '@/lib/sceneExport';
+import { useRef } from 'react';
+
+type ExportFormat = 'jpeg' | 'png' | 'glb' | 'obj' | 'stl' | 'svg';
+const DEFAULT_EXPORT_FORMAT: ExportFormat = 'png';
+
+/**
+ * The only formats the millimetre settings mean anything for.
+ *
+ * PNG and JPEG are framebuffer captures — their size is the canvas resolution. GLB
+ * exports the live scene in world units, as a visualisation format. SVG is a wireframe.
+ * Only STL and OBJ go through `buildPrintableSolid`, which is the sole reader of
+ * `modelWidthMm` and `baseThicknessMm`, so the two controls are shown only for those.
+ */
+const PRINTABLE_FORMATS: readonly ExportFormat[] = ['stl', 'obj'];
 
 interface ControlsPanelProps {
   textureType: TextureType;
@@ -23,8 +42,10 @@ interface ControlsPanelProps {
   onExportJPEG: () => void;
   onExportPNG: () => void;
   onExportGLB: () => void;
-  onExportOBJ: () => void;
-  onExportSTL: () => void;
+  /** Printable solid — takes the print settings owned by this panel. */
+  onExportOBJ: (settings: PrintSettings) => void;
+  /** Printable solid — takes the print settings owned by this panel. */
+  onExportSTL: (settings: PrintSettings) => void;
   onExportSVG: () => void;
 }
 
@@ -50,10 +71,26 @@ export default function ControlsPanel({
   onExportSTL,
   onExportSVG,
 }: ControlsPanelProps) {
-  const [exportFormat, setExportFormat] = useState<'jpeg' | 'png' | 'glb' | 'obj' | 'stl' | 'svg'>('png');
+  /**
+   * Everything the Save button reads lives in refs, never in state.
+   *
+   * Leva's `button` registers its callback once, on the render that created it. A
+   * callback that reads component *state* therefore sees that first render's values
+   * forever. `exportFormat` used to be `useState`, so Save always took the `'png'`
+   * branch: picking STL updated the dropdown and the state, and still downloaded
+   * terrain-map.png. Every non-default format was unreachable from the UI.
+   *
+   * Refs are read at click time, so they are always current. Nothing here needs to
+   * trigger a re-render either — Leva owns the visible values.
+   */
+  const exportFormat = useRef<ExportFormat>(DEFAULT_EXPORT_FORMAT);
+  const printSettings = useRef<PrintSettings>({
+    modelWidthMm: DEFAULT_MODEL_WIDTH_MM,
+    baseThicknessMm: DEFAULT_BASE_THICKNESS_MM,
+  });
 
   const handleExport = () => {
-    switch (exportFormat) {
+    switch (exportFormat.current) {
       case 'jpeg':
         onExportJPEG();
         break;
@@ -64,10 +101,10 @@ export default function ControlsPanel({
         onExportGLB();
         break;
       case 'obj':
-        onExportOBJ();
+        onExportOBJ({ ...printSettings.current });
         break;
       case 'stl':
-        onExportSTL();
+        onExportSTL({ ...printSettings.current });
         break;
       case 'svg':
         onExportSVG();
@@ -138,7 +175,7 @@ export default function ControlsPanel({
       },
     } : {}),
     'Export Format': {
-      value: exportFormat,
+      value: DEFAULT_EXPORT_FORMAT,
       options: {
         'PNG (Lossless Image)': 'png',
         'JPEG (Compressed Image)': 'jpeg',
@@ -147,11 +184,39 @@ export default function ControlsPanel({
         'STL (3D Printing)': 'stl',
         'SVG (Wireframe)': 'svg',
       },
-      onChange: (value) => setExportFormat(value as typeof exportFormat),
+      onChange: (value) => {
+        exportFormat.current = value as ExportFormat;
+      },
+    },
+    // Shown only for STL and OBJ. `render` reads the store directly, so the visibility
+    // follows the dropdown without any React state — the same reason the Save button
+    // reads refs. STL carries no unit, so the printed object is whatever size the slicer
+    // assumes; naming the millimetres is what makes the export concrete.
+    'Model size (mm)': {
+      value: DEFAULT_MODEL_WIDTH_MM,
+      min: 20,
+      max: 500,
+      step: 1,
+      render: (get) => PRINTABLE_FORMATS.includes(get('Export Format') as ExportFormat),
+      onChange: (value) => {
+        printSettings.current.modelWidthMm = value as number;
+      },
+    },
+    'Base thickness (mm)': {
+      value: DEFAULT_BASE_THICKNESS_MM,
+      min: 0.5,
+      max: 20,
+      step: 0.5,
+      render: (get) => PRINTABLE_FORMATS.includes(get('Export Format') as ExportFormat),
+      onChange: (value) => {
+        printSettings.current.baseThicknessMm = value as number;
+      },
     },
     'Save': button(() => handleExport()),
   });
 
-  return null;
+  // Rendering the panel explicitly is what lets it be themed — left implicit, Leva
+  // auto-mounts its own with the stock blue.
+  return <Leva theme={LEVA_GOLD_THEME} />;
 }
 

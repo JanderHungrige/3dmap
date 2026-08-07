@@ -153,6 +153,50 @@ describe('every building is a closed solid', () => {
     expect(droppedHoles).toBe(2);
     disposeBuildingChunks(chunks);
   });
+
+  // Found in Wave 3, on the STL the running app actually wrote: a Lower Manhattan
+  // building straddling the bounding box edge came back from bboxClip as a straight
+  // line. ExtrudeGeometry raised walls for it and capped nothing, leaving 8 boundary
+  // edges in an otherwise watertight model. `capTriangulationIsComplete` never saw it —
+  // that guard only runs on shapes with interior rings.
+  const collapsedFootprint: number[][] = [
+    [-74.0, 40.71],
+    [-73.999, 40.71],
+    [-73.998, 40.71],
+    [-74.0, 40.71],
+  ];
+
+  it('drops a footprint clipped flat against the bounding box edge', () => {
+    const feature = {
+      type: 'Feature' as const,
+      properties: { height: 40 },
+      geometry: { type: 'Polygon' as const, coordinates: [collapsedFootprint] },
+    };
+
+    let dropped = 0;
+    const geometries = createBuildingGeometries(feature, ctx(), undefined, () => dropped++);
+
+    expect(dropped).toBe(1);
+    expect(geometries).toHaveLength(0);
+  });
+
+  it('counts collapsed footprints alongside the real buildings', () => {
+    const feature = {
+      type: 'Feature' as const,
+      properties: { height: 40 },
+      geometry: { type: 'Polygon' as const, coordinates: [collapsedFootprint] },
+    };
+    const clean = buildMergedBuildings(features, ctx());
+    const withCollapsed = buildMergedBuildings([...features, feature], ctx());
+
+    expect(clean.droppedFootprints).toBe(0);
+    expect(withCollapsed.droppedFootprints).toBe(1);
+    // The bad footprint contributes nothing — not one triangle.
+    expect(withCollapsed.triangleCount).toBe(clean.triangleCount);
+
+    disposeBuildingChunks(clean.chunks);
+    disposeBuildingChunks(withCollapsed.chunks);
+  });
 });
 
 describe('geometry construction details', () => {
