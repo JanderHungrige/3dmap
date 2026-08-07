@@ -1,0 +1,57 @@
+# Rayshader relief renderer.
+#
+# A sidecar, not part of the Next.js image: it keeps the app's build fast, isolates a
+# heavy C++ dependency tree, and lets the renderer be memory-capped and restarted on its
+# own. It is reachable only on the internal docker network.
+#
+# Base choice is forced by the dependency tree, not preference. rayshader Imports raster,
+# which Imports terra (>= 1.8-5), whose SystemRequirements are GDAL/GEOS/PROJ — so the
+# geospatial stack ships whether or not a line of our code calls it. rocker/geospatial
+# already has it compiled, which turns an unavoidable cost into a pull instead of a long
+# build. (Nothing here may actually *use* GDAL: the renderer takes an array and returns a
+# PNG. If it starts projecting or fetching tiles, the design has drifted — see
+# .mdd/initiatives/rayshader-relief.md.)
+FROM rocker/geospatial:4.4.2
+
+# rayshader Imports rgl, whose SystemRequirements are "OpenGL and GLU Library". Nothing
+# here calls a 3D function, but the package must still load — so the libraries are
+# needed at install and load time even though no context is ever created.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libgl1-mesa-dev \
+      libglu1-mesa-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Posit Package Manager serves prebuilt Linux binaries. Without them, rayrender (C++20)
+# and rayvertex (C++17) compile from source and the build takes tens of minutes.
+#
+# The codename is read from the base image rather than hardcoded. rocker/geospatial:4.4.2
+# is Ubuntu *noble*, and a URL pinned to the wrong release does not error — it quietly
+# serves source packages instead, so the only symptom is an hour-long build for no
+# visible reason.
+RUN CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")" \
+    && echo "Posit binaries for: $CODENAME" \
+    && R -e "options(repos = c(CRAN = 'https://packagemanager.posit.co/cran/__linux__/${CODENAME}/latest')); \
+             install.packages(c('rayshader', 'png', 'jsonlite'), Ncpus = parallel::detectCores()); \
+             stopifnot(requireNamespace('rayshader', quietly = TRUE), \
+                       requireNamespace('png', quietly = TRUE), \
+                       requireNamespace('jsonlite', quietly = TRUE))"
+
+# Never create an rgl device. The renderer is 2D only and there is no GPU or X server.
+ENV RGL_USE_NULL=TRUE
+# Keep R's own default quiet; render_relief() sets this per call anyway.
+ENV R_DEFAULT_CORES=1
+
+WORKDIR /app
+COPY scripts/r /app/r
+
+# Non-root. The renderer only ever reads a heightmap and writes a PNG.
+RUN useradd --create-home --uid 10001 renderer \
+    && mkdir -p /work && chown renderer:renderer /work
+USER renderer
+
+# Prove the library actually loads, rather than that a process is alive — the failure
+# this catches is a missing system library, which a liveness check would sail past.
+HEALTHCHECK --interval=30s --timeout=30s --start-period=10s --retries=3 \
+  CMD R -q -e "suppressMessages(library(rayshader)); cat('ok')" || exit 1
+
+ENTRYPOINT ["Rscript", "/app/r/render_cli.R"]
