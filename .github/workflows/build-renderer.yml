@@ -16,13 +16,18 @@ name: build-renderer
 
 on:
   push:
-    branches: [main, dev-deployment]
+    # feat/** is included so an image can be produced from a feature branch without
+    # merging it into a deploy branch first — Wave 1's calibration needs an image on the
+    # host before its demo-state can be confirmed. The paths filter below keeps this
+    # narrow: a feature branch only triggers a build if it actually touches the renderer.
+    #
+    # (workflow_dispatch alone would not do: GitHub only dispatches workflows that
+    # already exist on the default branch, and this one does not yet.)
+    branches: [main, dev-deployment, 'feat/**']
     paths:
       - 'Dockerfile.renderer'
       - 'scripts/r/**'
       - '.github/workflows/build-renderer.yml'
-  # Lets the image be built from a feature branch before it is merged — which is how
-  # the Wave 1 calibration gets an image onto the host without a premature merge.
   workflow_dispatch:
 
 permissions:
