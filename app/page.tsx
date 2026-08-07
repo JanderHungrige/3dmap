@@ -6,6 +6,7 @@ import type { TextureType } from '@/lib/useTerrainData';
 import MapCanvas from '@/components/MapCanvas';
 import CityscapeMap from '@/components/CityscapeMap';
 import ControlsPanel from '@/components/ControlsPanel';
+import type { CanvasExports } from '@/components/CanvasControls';
 import { parseBoundingBox, BoundingBox } from '@/lib/tileUtils';
 import { FilterMethod } from '@/lib/terrainFilters';
 
@@ -34,14 +35,7 @@ export default function Home() {
   const [mapboxSecretToken, setMapboxSecretToken] = useState('');
   const [mapboxUsername, setMapboxUsername] = useState('');
   const [mapboxConfigError, setMapboxConfigError] = useState<string | null>(null);
-  const [exportFunctions, setExportFunctions] = useState<{
-    exportJPEG: () => void;
-    exportPNG: () => void;
-    exportGLB: () => void;
-    exportOBJ: () => void;
-    exportSTL: () => void;
-    exportSVG: () => void;
-  } | null>(null);
+  const [exportFunctions, setExportFunctions] = useState<CanvasExports | null>(null);
 
   const handleGenerate = () => {
     setError(null);

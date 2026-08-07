@@ -2,19 +2,28 @@
 
 import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
+import type * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
-import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import {
+  buildPrintableExportMesh,
+  serializePrintableOBJ,
+  serializePrintableSTL,
+  type PrintSettings,
+} from '@/lib/sceneExport';
+
+export interface CanvasExports {
+  exportJPEG: () => void;
+  exportPNG: () => void;
+  exportGLB: () => void;
+  /** Printable solid — terrain, plus buildings when the scene has them. */
+  exportOBJ: (settings: PrintSettings) => void;
+  /** Printable solid — terrain, plus buildings when the scene has them. */
+  exportSTL: (settings: PrintSettings) => void;
+  exportSVG: () => void;
+}
 
 interface CanvasControlsProps {
-  onExportReady: (exports: {
-    exportJPEG: () => void;
-    exportPNG: () => void;
-    exportGLB: () => void;
-    exportOBJ: () => void;
-    exportSTL: () => void;
-    exportSVG: () => void;
-  }) => void;
+  onExportReady: (exports: CanvasExports) => void;
 }
 
 export function CanvasControls({ onExportReady }: CanvasControlsProps) {
@@ -82,58 +91,54 @@ export function CanvasControls({ onExportReady }: CanvasControlsProps) {
       }
     };
 
-    const exportAsOBJ = () => {
+    const downloadBlob = (blob: Blob, filename: string) => {
+      const link = document.createElement('a');
+      link.download = filename;
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      link.click();
+      // A printable solid is tens of megabytes, so the object URL is worth releasing —
+      // but not synchronously: revoking before the browser has started the download
+      // cancels it. A generous delay costs nothing and cannot race.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    };
+
+    /**
+     * Both geometry exports write the same watertight solid (doc 17) — the difference is
+     * only serialisation. A failure is reported to the user: the old code logged to a
+     * console nobody has open and left the Save button looking broken.
+     */
+    const exportPrintable = (
+      settings: PrintSettings,
+      write: (mesh: THREE.Mesh) => { blob: Blob; filename: string }
+    ) => {
+      const built = buildPrintableExportMesh(scene, settings);
+      if (!built.ok) {
+        window.alert(built.reason);
+        return;
+      }
       try {
-        // Find the terrain mesh in the scene
-        const terrainMesh = scene.children.find(
-          (child) => child.type === 'Mesh' && child.userData.isTerrain
-        ) || scene.children.find((child) => child.type === 'Mesh');
-
-        if (!terrainMesh) {
-          console.error('No terrain mesh found in scene');
-          return;
-        }
-
-        const exporter = new OBJExporter();
-        const objString = exporter.parse(terrainMesh);
-        
-        const blob = new Blob([objString], { type: 'text/plain' });
-        const link = document.createElement('a');
-        link.download = 'terrain-map.obj';
-        link.href = URL.createObjectURL(blob);
-        link.click();
-      } catch (error) {
-        console.error('Error exporting OBJ:', error);
+        const { blob, filename } = write(built.mesh);
+        downloadBlob(blob, filename);
+      } finally {
+        // The solid is a throwaway copy of the terrain — up to a few hundred thousand
+        // triangles — and nothing else holds a reference to it.
+        built.mesh.geometry.dispose();
       }
     };
 
-    const exportAsSTL = () => {
-      try {
-        // Find the terrain mesh in the scene
-        const terrainMesh = scene.children.find(
-          (child) => child.type === 'Mesh' && child.userData.isTerrain
-        ) || scene.children.find((child) => child.type === 'Mesh');
+    const exportAsOBJ = (settings: PrintSettings) =>
+      exportPrintable(settings, (mesh) => ({
+        blob: new Blob([serializePrintableOBJ(mesh)], { type: 'text/plain' }),
+        filename: 'terrain-map.obj',
+      }));
 
-        if (!terrainMesh) {
-          console.error('No terrain mesh found in scene');
-          return;
-        }
-
-        const exporter = new STLExporter();
-        // Use binary format for smaller file sizes (standard for 3D printing)
-        const stlBinary = exporter.parse(terrainMesh, { binary: true });
-
-        // STLExporter's binary output is backed by a plain ArrayBuffer at runtime;
-        // this cast just satisfies TS's stricter ArrayBufferLike/BlobPart typing.
-        const blob = new Blob([stlBinary.buffer as ArrayBuffer], { type: 'application/octet-stream' });
-        const link = document.createElement('a');
-        link.download = 'terrain-map.stl';
-        link.href = URL.createObjectURL(blob);
-        link.click();
-      } catch (error) {
-        console.error('Error exporting STL:', error);
-      }
-    };
+    const exportAsSTL = (settings: PrintSettings) =>
+      exportPrintable(settings, (mesh) => ({
+        // Binary STL — smaller, and the standard slicers expect.
+        blob: new Blob([serializePrintableSTL(mesh)], { type: 'application/octet-stream' }),
+        filename: 'terrain-map.stl',
+      }));
 
     const exportAsSVG = () => {
       // Create SVG wireframe view

@@ -33,6 +33,11 @@ security_read_sites: []
 known_issues:
   - "(resolved by doc 14) This feature only added the module; CityscapeMap kept rendering
     the old per-building meshes until doc 14 wired it in."
+  - "(resolved by doc 18) `capTriangulationIsComplete` originally ran only on shapes with
+    interior rings. A building that bboxClip shaved into a sliver against the bounding box
+    edge has no holes, so the guard never saw it, and it extruded into an open shell —
+    8 boundary edges in the exported STL, invisible on screen. The check now runs on every
+    polygon and uncappable footprints are dropped (`droppedFootprints`)."
 sister_projects: []
 ---
 

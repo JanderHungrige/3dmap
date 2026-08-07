@@ -203,7 +203,9 @@ export function createBuildingGeometries(
   feature: BuildingFeature,
   ctx: BuildingGeometryContext,
   /** Called once per interior ring dropped because it could not be triangulated. */
-  onDroppedHole?: () => void
+  onDroppedHole?: () => void,
+  /** Called once per polygon dropped because its footprint could not be capped. */
+  onDroppedFootprint?: () => void
 ): THREE.BufferGeometry[] {
   const buildingHeight = feature.properties.render_height || feature.properties.height || 10;
   const scale = horizontalScaleFactor(ctx);
@@ -227,18 +229,29 @@ export function createBuildingGeometries(
 
     let shape = polygonToShape(polygonCoords, ctx.bbox, ctx.planeWidth, ctx.planeHeight, true);
 
-    // Only polygons that actually have interior rings pay for this check.
-    if (shape.holes.length > 0 && !capTriangulationIsComplete(shape)) {
-      // Keep the building's mass, lose a courtyard that was already unusable — the
-      // alternative is a prism with no roof, which is not a solid.
-      shape = polygonToShape(
-        [polygonCoords[0]],
-        ctx.bbox,
-        ctx.planeWidth,
-        ctx.planeHeight,
-        true
-      );
-      onDroppedHole?.();
+    // Checked for every polygon, not only those with interior rings. Wave 3 found a
+    // Lower Manhattan building that bboxClip had shaved into a sliver against the
+    // bounding box edge — no holes, but far too thin for earcut to cap, so it extruded
+    // into an open shell. Invisible on screen; 8 boundary edges in the exported solid.
+    if (!capTriangulationIsComplete(shape)) {
+      if (shape.holes.length > 0) {
+        // Keep the building's mass, lose a courtyard that was already unusable — the
+        // alternative is a prism with no roof, which is not a solid.
+        shape = polygonToShape(
+          [polygonCoords[0]],
+          ctx.bbox,
+          ctx.planeWidth,
+          ctx.planeHeight,
+          true
+        );
+        onDroppedHole?.();
+      }
+
+      // Still uncappable with the holes gone: the footprint itself has no usable area.
+      if (!capTriangulationIsComplete(shape)) {
+        onDroppedFootprint?.();
+        continue;
+      }
     }
 
     const geometry = new THREE.ExtrudeGeometry(shape, {
@@ -264,6 +277,8 @@ export interface MergedBuildings {
   triangleCount: number;
   /** Interior rings dropped because they could not be triangulated (see above). */
   droppedHoles: number;
+  /** Polygons dropped because their footprint could not be capped at all (see above). */
+  droppedFootprints: number;
 }
 
 /**
@@ -283,6 +298,7 @@ export function buildMergedBuildings(
   let sourceCount = 0;
   let triangleCount = 0;
   let droppedHoles = 0;
+  let droppedFootprints = 0;
 
   const flush = () => {
     if (batch.length === 0) return;
@@ -300,7 +316,13 @@ export function buildMergedBuildings(
   };
 
   for (const feature of features) {
-    for (const geometry of createBuildingGeometries(feature, ctx, () => droppedHoles++)) {
+    const geometries = createBuildingGeometries(
+      feature,
+      ctx,
+      () => droppedHoles++,
+      () => droppedFootprints++
+    );
+    for (const geometry of geometries) {
       const vertices = geometry.attributes.position.count;
       if (batchVertices > 0 && batchVertices + vertices > maxVerticesPerChunk) flush();
       batch.push(geometry);
@@ -318,7 +340,14 @@ export function buildMergedBuildings(
     );
   }
 
-  return { chunks, sourceCount, triangleCount, droppedHoles };
+  if (droppedFootprints > 0) {
+    console.warn(
+      `Buildings: dropped ${droppedFootprints} footprint(s) that could not be capped — ` +
+        'shaved flat against the bounding box edge, so they had no volume to render or print'
+    );
+  }
+
+  return { chunks, sourceCount, triangleCount, droppedHoles, droppedFootprints };
 }
 
 /** Dispose a set of chunks. Safe to call twice. */

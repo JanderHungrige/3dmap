@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { BoundingBox } from '@/lib/tileUtils';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
-import { CanvasControls } from './CanvasControls';
+import { CanvasControls, type CanvasExports } from './CanvasControls';
 import { TERRAIN_GREY } from '@/lib/displayColors';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
 import { Buildings } from './Buildings';
@@ -33,14 +33,7 @@ interface CityscapeMapProps {
   useRealScale: boolean;
   onUseRealScaleChange: () => void;
   onLoadingChange: (loading: boolean) => void;
-  onExportReady: (functions: {
-    exportJPEG: () => void;
-    exportPNG: () => void;
-    exportGLB: () => void;
-    exportOBJ: () => void;
-    exportSTL: () => void;
-    exportSVG: () => void;
-  }) => void;
+  onExportReady: (exports: CanvasExports) => void;
   showBuildings: boolean;
   showUI?: boolean;
 }
