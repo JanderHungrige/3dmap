@@ -2,8 +2,8 @@
 id: rayshader-relief
 title: Rayshader relief — server-side rendering, painted on the live terrain
 status: active
-version: 1
-hash: 82ac25e3
+version: 2
+hash: dcadea57
 created: 2026-08-07
 ---
 
@@ -67,36 +67,112 @@ That is the lever the quality ladder pulls on.
       killed by Nginx Proxy Manager and by `fetch` long before the render finished.
 - [x] **The user chooses the cost.** A **render quality** control with five levels —
       `low`, `mid`, `high`, `very high`, `crazy` — defaulting to **high**.
+- [x] **The look is rayshader's own.** The relief **replaces** the satellite texture
+      rather than blending with it: the signature rayshader image is the hypsometric
+      tint plus ray-traced shadows and ambient occlusion — `sphere_shade(texture=…)` →
+      `height_shade` overlay → `add_shadow(ray_shade)` → `add_shadow(ambient_shade)`,
+      which is exactly the stack `render_map.R` already runs. A satellite overlay is kept
+      as an *optional* extra control (`add_overlay(…, alphalayer=…)`), off by default,
+      because it is one parameter and some of the best-known rayshader maps use it.
+      *(Interpretation of "the famous rayshader look" — say so if you meant the satellite
+      composite as the default instead.)*
+- [x] **Shade from the app's filtered heightmap**, not from tiles the service fetches
+      itself. This is the lower-mismatch answer by a wide margin — see below.
+- [x] **Retire the 2D poster view.** Chosen on performance and stability grounds — see
+      below.
+- [x] **Cache: size-capped LRU** on a named volume, default 2 GB, overridable by env.
+      Key includes a render-version string so changing the R script invalidates
+      everything automatically; writes are atomic (temp file + rename) so a killed render
+      cannot leave a half-PNG that later reads as a cache hit.
+- [x] **The quality ladder is derived from measured memory at runtime**, not hardcoded —
+      see below.
+
+## Why "shade from the app's heightmap" is the low-risk answer
+
+The app already computes a filtered heightmap (`useTerrainData` → `FilteredTerrain`:
+`heights`, `width`, `height`) and displaces the mesh from it. Two independent sources of
+mismatch disappear if the service is handed that array instead of fetching its own tiles:
+
+1. **Elevation agreement.** The mesh is displaced from *filtered* heights (Hampel or
+   capping, docs 09/11). A service fetching raw Terrain-RGB would shade spikes the mesh
+   does not have — shading and geometry disagreeing on the same screen.
+2. **Extent agreement.** Today the service re-derives zoom, tile range, mosaic and crop
+   independently (`render_map.R:40-120`). Any drift between that and the app's own
+   stitching lands as a misaligned texture. Sharing the array makes the extent identical
+   by construction rather than by two computations agreeing.
+
+Note the filtered heightmap is at **tile resolution**, not `meshResolution` — the mesh
+samples it bilinearly. So this gives the relief *more* detail than the geometry, which is
+the right way round: shading is what carries detail the mesh cannot.
+
+**Consequence worth naming: the service stops needing GDAL.** No tile fetching means no
+`terra`, no PROJ/GEOS, no Mapbox token in the render container and no network egress from
+it. The image shrinks to R + rayshader + png, the build gets much faster, and the attack
+surface drops to a container that only accepts an array and returns a PNG.
+
+Transport: the heightmap is large (a 1511 × 1623 grid is ~9.8 M values). It is sent as a
+**16-bit encoded PNG** rather than JSON — lossless at decimetre precision, a few MB
+instead of tens, and both ends already have PNG codecs.
+
+## Why the 2D poster view goes
+
+Chosen for performance and stability, as asked:
+
+- It is the only remaining consumer of the **blocking** `/api/rayshader-render` request,
+  which cannot survive the proxy timeouts a multi-minute render implies. Keeping it means
+  maintaining a second transport that is known-broken for the stated wait budget.
+- Poster output is deliberately *huge*; texture output is capped (see below). Supporting
+  both doubles the peak-RAM envelope on a box whose headroom is the binding constraint.
+- It doubles the cache footprint for the same bbox.
+- The capability is not actually lost: the 3D view already exports PNG and JPEG, so a
+  poster is a screenshot of a nicer scene.
+
+This is a **user-visible removal** — the "Generate Rayshader Map (High Quality)" button
+and the `viewMode === 'rayshader'` branch both go. Called out here so it is a decision
+rather than a surprise; it is reversible.
+
+## The quality ladder is measured, not hardcoded
+
+Per the user: free memory must be measured **every time**, because this may later run on
+a differently-sized box. So the levels are computed at runtime, not baked in.
+
+The service exposes a `capabilities` endpoint reporting what it measured and what it will
+therefore offer. Three inputs bound the ladder, and the smallest wins:
+
+| Bound | Why it binds |
+|-------|--------------|
+| **Available memory** | Read from the cgroup limit inside the container (`memory.max`, falling back to v1 and to `/proc/meminfo MemAvailable`), times a safety factor. Divided by a *measured* bytes-per-pixel constant to give the largest safe matrix edge. |
+| **Client GPU texture limit** | The output is a WebGL texture. `MAX_TEXTURE_SIZE` is commonly 4096–8192 — rendering beyond it is wasted work that then fails to upload. The browser reports its own limit and the request is capped by it. |
+| **Source resolution** | Shading beyond the heightmap's own grid invents detail that is not there. |
+
+Wave 1's real deliverable is the **bytes-per-pixel and seconds-per-pixel constants**,
+fitted from actual runs — without them the memory model is a guess wearing a formula.
+Levels are then derived as fractions of the resulting maximum, with `high` deliberately
+*not* the maximum so the default leaves headroom:
+
+`low` ≈ 0.15 · N · `mid` ≈ 0.3 · N · **`high` ≈ 0.5 · N (default)** · `very high` ≈ 0.75 · N · `crazy` = N
+
+Each level is offered to the user with its **resolution and estimated time**, so "crazy"
+is an informed choice rather than a dare.
 
 ## Open Product Questions
 
-- [ ] Should the relief **replace** the satellite texture, or be **blended** with it?
-      Rayshader's `add_overlay` can composite satellite imagery over the hillshade, which
-      is the look most rayshader maps are known for. Replacing is simpler; blending is
-      prettier and costs one more parameter. (Affects Wave 3's control surface.)
-- [ ] Should the relief be shaded from the **same filtered heightmap the mesh uses**
-      (Hampel/capping, doc 09/11), or from raw Terrain-RGB as `render_map.R` does today?
-      Shading and geometry disagreeing is a real artefact risk; matching them costs
-      passing the heightmap to the service instead of letting it fetch its own tiles.
-- [ ] Does the existing **2D poster view** survive? Once the relief is a texture, the
-      `<img>` render mode is redundant — keep it as a separate export, or retire it?
-- [ ] **Cache budget.** Renders are cached by bbox+quality on a volume. What disk
-      allowance, and what eviction — LRU, age, or manual?
+(none — all settled 2026-08-07)
 
 ## Waves
 
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/rayshader-relief-wave-1.md | The renderer runs headless in its own container on the Hetzner host and writes a relief PNG from a real bbox, with time and peak RAM measured for every quality level — so the ladder's numbers are calibrated, not guessed. | planned |
-| Wave 2 | waves/rayshader-relief-wave-2.md | The app can ask for a render and get one back: POST returns a job id, polling reports progress, the PNG arrives, one render runs at a time, and an identical request is served instantly from cache. | planned |
-| Wave 3 | waves/rayshader-relief-wave-3.md | Choosing "Rayshader Relief" and a quality level renders the shaded terrain, paints it on the mesh in the correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout. | planned |
-| Wave 4 | waves/rayshader-relief-wave-4.md | Both containers deploy to dev and prod unattended through the existing CI and cron, with memory and CPU limits proven to keep a "crazy" render from disturbing the other stacks on the box. | planned |
+| Wave 1 | waves/rayshader-relief-wave-1.md | The renderer runs headless in its own GDAL-free container and turns a supplied heightmap into a relief PNG, and a calibration run on the real host reports measured peak RAM and wall time across matrix sizes — yielding the bytes-per-pixel and seconds-per-pixel constants the ladder is derived from. | planned |
+| Wave 2 | waves/rayshader-relief-wave-2.md | The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache. | planned |
+| Wave 3 | waves/rayshader-relief-wave-3.md | Choosing "Rayshader Relief" and a quality level renders the shaded terrain from the app's own filtered heightmap, paints it on the mesh in provably correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout — including while a render is running. | planned |
+| Wave 4 | waves/rayshader-relief-wave-4.md | Both containers deploy to dev and prod unattended through the existing CI and cron, with memory and CPU limits proven to keep a "crazy" render from disturbing the other stacks on the box, and the retired 2D poster path removed. | planned |
 
-Wave 1 is the foundation and deliberately front-loads **measurement** — the box is shared
+Wave 1 is the foundation and deliberately front-loads **measurement**: the box is shared
 with BattleFuel, Förderung and `3dmap-server`, its free headroom is not currently known,
-and every resolution cap in the ladder should come from a number rather than a guess.
-Waves 2 and 3 are the service and the UI. Wave 4 is the deploy, last because the earlier
-waves can be exercised on the host by hand.
+and the whole ladder is derived arithmetic on top of two constants that only a real run
+can supply. Waves 2 and 3 are the service and the UI. Wave 4 is the deploy, last because
+the earlier waves can be exercised on the host by hand.
 
 ## Constraints that shape every wave
 
@@ -113,6 +189,15 @@ waves can be exercised on the host by hand.
   enough to ship by accident. Wave 3 asserts it explicitly.
 - **`frameloop="demand"` (doc 12).** Applying the texture is not a repaint on its own;
   it needs `invalidate()`, the same as every other texture swap.
+- **The render service never reaches the network.** It receives a heightmap and returns a
+  PNG. No tile fetching, no Mapbox token, no GDAL/PROJ/GEOS, no egress. If a wave finds
+  itself adding `terra` back, the extent-agreement argument above has been lost and the
+  design has drifted.
+- **Navigation must stay smooth while a render is in flight.** The render happens in
+  another container; nothing on the main thread may block on it. Polling is cheap and
+  must not invalidate the frame loop.
+- **Memory is measured on every start, never assumed.** A hardcoded resolution cap is a
+  bug on any host but the one it was written for.
 
 ## Notes
 
