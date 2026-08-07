@@ -148,3 +148,69 @@ describe('ControlsPanel — Save dispatches to the selected format', () => {
     expect(exports.onExportSTL).not.toHaveBeenCalled();
   });
 });
+
+describe('ControlsPanel — the millimetre settings are shown only where they apply', () => {
+  beforeEach(() => {
+    levaStore.dispose();
+  });
+  afterEach(cleanup);
+
+  const PRINT_CONTROLS = ['Model size (mm)', 'Base thickness (mm)'];
+  const visible = () => levaStore.getVisiblePaths();
+
+  it('hides them for the image formats, which have no millimetres', () => {
+    renderPanel(handlers());
+
+    for (const format of ['png', 'jpeg', 'svg'] as const) {
+      setControl('Export Format', format);
+      for (const control of PRINT_CONTROLS) {
+        expect(visible(), `${control} while ${format} is selected`).not.toContain(control);
+      }
+    }
+  });
+
+  it('hides them for GLB, which exports the live scene in world units', () => {
+    renderPanel(handlers());
+
+    setControl('Export Format', 'glb');
+
+    for (const control of PRINT_CONTROLS) expect(visible()).not.toContain(control);
+  });
+
+  it('shows them for STL and OBJ', () => {
+    renderPanel(handlers());
+
+    for (const format of ['stl', 'obj'] as const) {
+      setControl('Export Format', format);
+      for (const control of PRINT_CONTROLS) {
+        expect(visible(), `${control} while ${format} is selected`).toContain(control);
+      }
+    }
+  });
+
+  it('keeps the value across a hide and re-show', () => {
+    const exports = handlers();
+    renderPanel(exports);
+
+    setControl('Export Format', 'stl');
+    setControl('Model size (mm)', 250);
+    setControl('Export Format', 'png'); // hidden here
+    setControl('Export Format', 'stl'); // and back
+    clickSave();
+
+    expect(exports.onExportSTL).toHaveBeenCalledWith({
+      modelWidthMm: 250,
+      baseThicknessMm: DEFAULT_BASE_THICKNESS_MM,
+    });
+  });
+
+  it('leaves the other controls visible regardless of format', () => {
+    renderPanel(handlers());
+
+    setControl('Export Format', 'png');
+
+    expect(visible()).toContain('Texture');
+    expect(visible()).toContain('Export Format');
+    expect(visible()).toContain('Save');
+  });
+});

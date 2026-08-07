@@ -7,7 +7,7 @@ status: in_progress
 depends_on: display-and-export-wave-2
 demo_state: "Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only when the scene came from Generate 3D Map, terrain plus buildings when it came from Generate Cityscape — and re-loading the downloaded file confirms zero boundary edges."
 created: 2026-08-04
-hash: 45a7625c
+hash: b4a613ed
 ---
 
 # Wave 3: Printable export wiring
@@ -39,6 +39,11 @@ serialisation, winding and any normal re-derivation `STLExporter` performs.
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
 | 1 | printable-export-wiring | .mdd/docs/18-printable-export-wiring.md | complete | — |
+| 2 | controls-panel-ux | .mdd/docs/19-controls-panel-ux.md | complete | printable-export-wiring |
+
+Feature 2 was added mid-wave from user feedback on the running app: show the millimetre
+settings only for the formats that use them, remember the last bounding box, and put the
+panel in the app's gold rather than Leva's blue.
 
 ### 1. printable-export-wiring
 Point the existing STL and OBJ exports at the Wave 2 solid builder instead of

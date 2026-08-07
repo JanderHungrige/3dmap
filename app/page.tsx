@@ -8,6 +8,7 @@ import CityscapeMap from '@/components/CityscapeMap';
 import ControlsPanel from '@/components/ControlsPanel';
 import type { CanvasExports } from '@/components/CanvasControls';
 import { parseBoundingBox, BoundingBox } from '@/lib/tileUtils';
+import { loadLastBoundingBox, saveLastBoundingBox } from '@/lib/lastBoundingBox';
 import { FilterMethod } from '@/lib/terrainFilters';
 
 export default function Home() {
@@ -36,6 +37,19 @@ export default function Home() {
   const [mapboxUsername, setMapboxUsername] = useState('');
   const [mapboxConfigError, setMapboxConfigError] = useState<string | null>(null);
   const [exportFunctions, setExportFunctions] = useState<CanvasExports | null>(null);
+
+  // Restore after mount, not in the useState initialiser: localStorage does not exist
+  // while Next prerenders this page, and seeding state from it would make the server
+  // and client markup disagree.
+  useEffect(() => {
+    const stored = loadLastBoundingBox();
+    if (stored) setBboxInput(stored);
+  }, []);
+
+  const updateBboxInput = (value: string) => {
+    setBboxInput(value);
+    saveLastBoundingBox(value);
+  };
 
   const handleGenerate = () => {
     setError(null);
@@ -446,7 +460,7 @@ export default function Home() {
                     <input
                       type="text"
                       value={bboxInput}
-                      onChange={(e) => setBboxInput(e.target.value)}
+                      onChange={(e) => updateBboxInput(e.target.value)}
                       placeholder="-122.5, 37.7, -122.3, 37.8"
                       className="flex-1 px-4 py-2 bg-black/40 border border-white/20 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-yellow-500"
                     />
@@ -524,29 +538,29 @@ export default function Home() {
           viewMode === 'r3f' ? (
             <MapCanvas
               bbox={bbox}
-              textureType={textureType}
-              heightExaggeration={heightExaggeration}
-              autoRotate={autoRotate}
-              meshResolution={meshResolution}
-              filterMethod={filterMethod}
-              useRealScale={useRealScale}
-              onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+          textureType={textureType}
+          heightExaggeration={heightExaggeration}
+          autoRotate={autoRotate}
+          meshResolution={meshResolution}
+          filterMethod={filterMethod}
+          useRealScale={useRealScale}
+          onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
               onLoadingChange={setLoading}
               onExportReady={setExportFunctions}
             />
           ) : viewMode === 'cityscape' ? (
             <CityscapeMap
               bbox={bbox}
-              textureType={textureType}
-              heightExaggeration={heightExaggeration}
-              autoRotate={autoRotate}
-              meshResolution={meshResolution}
-              filterMethod={filterMethod}
-              useRealScale={useRealScale}
-              onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+          textureType={textureType}
+          heightExaggeration={heightExaggeration}
+          autoRotate={autoRotate}
+          meshResolution={meshResolution}
+          filterMethod={filterMethod}
+          useRealScale={useRealScale}
+          onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
               onLoadingChange={setLoading}
               onExportReady={setExportFunctions}
-              showBuildings={showBuildings}
+          showBuildings={showBuildings}
             />
           ) : (
             <div className="w-full h-full flex items-center justify-center bg-black relative">
@@ -598,34 +612,32 @@ export default function Home() {
         )}
       </div>
 
-      {/* Controls Panel */}
+      {/* Controls Panel — Leva renders its own floating, draggable panel, so this must
+          not sit inside a positioned wrapper. It previously did, which was harmless only
+          because ControlsPanel returned null and the wrapper was an empty glass box. */}
       {showUI && bbox && exportFunctions && (
-        <div className="absolute bottom-6 right-6 z-20">
-          <div className="glass rounded-xl p-4 shadow-2xl">
-            <ControlsPanel
-              textureType={textureType}
-              onTextureChange={setTextureType}
-              heightExaggeration={heightExaggeration}
-              onHeightChange={setHeightExaggeration}
-              useRealScale={useRealScale}
-              autoRotate={autoRotate}
-              onAutoRotateChange={setAutoRotate}
-              meshResolution={meshResolution}
-              onMeshResolutionChange={setMeshResolution}
-              filterMethod={filterMethod}
-              onFilterMethodChange={setFilterMethod}
-              onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
-              showBuildings={viewMode === 'cityscape' ? showBuildings : undefined}
-              onShowBuildingsChange={viewMode === 'cityscape' ? setShowBuildings : undefined}
-              onExportJPEG={exportFunctions.exportJPEG}
-              onExportPNG={exportFunctions.exportPNG}
-              onExportGLB={exportFunctions.exportGLB}
-              onExportOBJ={exportFunctions.exportOBJ}
-              onExportSTL={exportFunctions.exportSTL}
-              onExportSVG={exportFunctions.exportSVG}
-            />
-          </div>
-        </div>
+        <ControlsPanel
+          textureType={textureType}
+          onTextureChange={setTextureType}
+          heightExaggeration={heightExaggeration}
+          onHeightChange={setHeightExaggeration}
+          useRealScale={useRealScale}
+          autoRotate={autoRotate}
+          onAutoRotateChange={setAutoRotate}
+          meshResolution={meshResolution}
+          onMeshResolutionChange={setMeshResolution}
+          filterMethod={filterMethod}
+          onFilterMethodChange={setFilterMethod}
+          onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+          showBuildings={viewMode === 'cityscape' ? showBuildings : undefined}
+          onShowBuildingsChange={viewMode === 'cityscape' ? setShowBuildings : undefined}
+          onExportJPEG={exportFunctions.exportJPEG}
+          onExportPNG={exportFunctions.exportPNG}
+          onExportGLB={exportFunctions.exportGLB}
+          onExportOBJ={exportFunctions.exportOBJ}
+          onExportSTL={exportFunctions.exportSTL}
+          onExportSVG={exportFunctions.exportSVG}
+        />
       )}
     </main>
   );
