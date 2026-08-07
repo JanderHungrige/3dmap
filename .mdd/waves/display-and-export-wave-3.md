@@ -3,11 +3,11 @@ id: display-and-export-wave-3
 title: "Wave 3: Printable export wiring"
 initiative: display-and-export
 initiative_version: 1
-status: in_progress
+status: complete
 depends_on: display-and-export-wave-2
 demo_state: "Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only when the scene came from Generate 3D Map, terrain plus buildings when it came from Generate Cityscape — and re-loading the downloaded file confirms zero boundary edges."
 created: 2026-08-04
-hash: b4a613ed
+hash: 83a66006
 ---
 
 # Wave 3: Printable export wiring
