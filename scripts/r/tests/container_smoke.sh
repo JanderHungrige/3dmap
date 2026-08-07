@@ -20,13 +20,18 @@ fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; exit 1; }
 
 echo "Render container smoke test: $IMAGE"
 
+# Output is captured into variables rather than piped into `grep -q`. Under
+# `set -o pipefail`, grep -q exits on its first match, closing the pipe; docker then dies
+# of SIGPIPE and the pipeline reports failure *because the check succeeded*. That cost a
+# debugging round the first time this ran.
+
 # ---------------------------------------------------------------- 1. library loads
-if docker run --rm --entrypoint R "$IMAGE" \
-     -q -e "suppressMessages(library(rayshader)); cat('ok')" 2>/dev/null | grep -q ok; then
-  pass "rayshader loads"
-else
-  fail "rayshader does not load — a system library is probably missing"
-fi
+LOAD_OUT="$(docker run --rm --entrypoint R "$IMAGE" \
+  -q -e "suppressMessages(library(rayshader)); cat('ok')" 2>/dev/null || true)"
+case "$LOAD_OUT" in
+  *ok*) pass "rayshader loads" ;;
+  *)    fail "rayshader does not load — a system library is probably missing" ;;
+esac
 
 # ---------------------------------------------------------------- 2. non-root
 UID_IN="$(docker run --rm --entrypoint id "$IMAGE" -u)"
@@ -37,7 +42,8 @@ else
 fi
 
 # ---------------------------------------------------------------- 3. no token
-if docker run --rm --entrypoint env "$IMAGE" | grep -qi 'mapbox\|token'; then
+ENV_OUT="$(docker run --rm --entrypoint env "$IMAGE" 2>/dev/null || true)"
+if printf '%s' "$ENV_OUT" | grep -i 'mapbox\|token' >/dev/null; then
   fail "a Mapbox token or token-like variable is present in the image environment"
 else
   pass "no Mapbox token in the environment"
@@ -79,7 +85,7 @@ else
   fail "no relief png produced"
 fi
 
-if grep -q '"total"' "$WORK/report.json"; then
+if grep "\"total\"" "$WORK/report.json" >/dev/null; then
   pass "reported per-stage timings"
   echo "  $(cat "$WORK/report.json")"
 else

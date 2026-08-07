@@ -15,8 +15,8 @@ test_files:
   - scripts/r/tests/container_smoke.sh
 data_flow: greenfield
 last_synced: 2026-08-07
-status: draft
-phase: 3
+status: complete
+phase: all
 mdd_version: 11
 tags: [docker, rayshader, rocker, sidecar, headless, gdal, network-isolation]
 path: Export/Relief
@@ -105,10 +105,39 @@ asserts the properties the wave promised:
 3. the process runs as a non-root uid
 4. no Mapbox token is present in the environment
 
+### Result (2026-08-07, emulated amd64 on Apple Silicon)
+
+```
+PASS rayshader loads
+PASS runs as non-root (uid 10001)
+PASS no Mapbox token in the environment
+PASS rendered with --network none
+PASS wrote a relief png (3161 bytes)
+PASS reported per-stage timings
+```
+
+Image size **5.19 GB**, and the build log shows **19 binary installs, 0 source
+compiles** — confirming the codename fix worked. Timings from this run are emulated and
+deliberately not recorded as measurements.
+
+### The smoke test's own bug, worth remembering
+
+The first run reported `FAIL rayshader does not load`, and the library loaded perfectly
+when checked by hand. The cause was `set -o pipefail` combined with `grep -q`: `grep -q`
+exits at its first match, closing the pipe, so `docker run` died of SIGPIPE and the
+pipeline reported failure **because the check had succeeded**. Every check now captures
+output into a variable instead of piping into a short-circuiting reader.
+
+Worth recording because the failure mode is inverted — the test fails when the thing it
+tests works — and a half-hour of image debugging is the natural first response.
+
 ## Security
 
 The container is reachable only on the internal docker network (wired in Wave 4), holds
 no credentials, and cannot egress. Its inputs are files placed by the calling service.
+
+`--network none` in the smoke test is what makes the last claim verifiable rather than
+aspirational.
 
 ## Known Issues
 
