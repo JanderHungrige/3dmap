@@ -16,8 +16,8 @@ test_files:
   - scripts/r/tests/test_fit_cost_model.R
 data_flow: greenfield
 last_synced: 2026-08-07
-status: draft
-phase: 3
+status: complete
+phase: all
 mdd_version: 11
 tags: [calibration, benchmark, cost-model, memory, rayshader, capacity-planning]
 path: Export/Relief
@@ -26,8 +26,8 @@ satisfies_contracts:
   - from: 21-relief-render-script
     function: render_relief
     when: "the sweep needs per-stage timings"
-    status: pending
-    verified_at: ""
+    status: done
+    verified_at: "scripts/calibrate.sh:89"
 security_read_sites: []
 known_issues: []
 sister_projects: []
@@ -69,9 +69,14 @@ with `high` deliberately below the maximum so the default leaves headroom.
 Not `/usr/bin/time -v`, which reports the R process only. With `multicore = TRUE`,
 `ray_shade` and `ambient_shade` fork workers whose memory is invisible to it.
 
-The number that predicts an OOM kill is the **container's** cgroup peak, so each run
-reads `/sys/fs/cgroup/memory.peak` after the render and reports that. This settles one of
-the wave's open research questions with a measurement rather than a preference.
+The number that predicts an OOM kill is the **container's own** cgroup usage, so that is
+what each run measures. Not by reading `memory.peak`, which turned out to need kernel
+5.19+ and is absent on this Docker Desktop VM — the first sweep reported `NA` for every
+size. Instead a 50 ms sampler tracks the maximum of `memory.current`, which exists on
+cgroup v1 and v2 alike.
+
+This settles one of the wave's open research questions with a measurement rather than a
+preference, and the answer is not the one the question assumed.
 
 ## Why the sweep uses real terrain
 
@@ -115,6 +120,45 @@ model's *shape*. The host run supplies the coefficients.
   failure and continues rather than aborting the sweep.
 - **The fit reports its residuals.** A model nobody checked is a guess with extra steps.
 - **Concurrency 1.** The sweep runs one render at a time, as production will.
+
+## Harness validated (2026-08-07, emulated — numbers are NOT the model)
+
+A three-point sweep proved the pipeline end to end:
+
+```
+  128 x 128   peak=218390528 bytes  total=2.6s
+  192 x 192   peak=214757376 bytes  total=5.299s
+  256 x 256   peak=248180736 bytes  total=9.281s
+
+  bytes/pixel   : 642  (intercept 201.7 MB, residual 3.32 %)
+  seconds/pixel : 0.0001361  (residual 0.694 %)
+  bound by      : source
+```
+
+What this validates: sampling, fitting, residuals, ladder derivation, the `bound_by`
+selection, and the emulation stamp. **What it does not give you is the cost model** —
+these are QEMU timings, `bound_by: source` only because the sweep topped out at 256 px,
+and the intercept is dominated by R's own footprint.
+
+Two bugs it caught, both of which would have made the host run useless:
+
+- **`/sys/fs/cgroup/memory.peak` does not exist here.** It needs kernel 5.19+ and this
+  Docker Desktop VM is older, so every run reported `NA` and the fit had nothing to work
+  with. Replaced with a 50 ms sampler over `memory.current`, which works on cgroup v1 and
+  v2 alike.
+- **`NA` and bare `true` are not JSON or R.** The failure record emitted `"peak_bytes":NA`
+  (invalid JSON), and `emulated = $EMULATED` interpolated bash's lowercase `true`, which R
+  parses as a missing symbol. Both now normalise at the boundary.
+
+## What to run on the host
+
+```bash
+scripts/calibrate.sh
+```
+
+Defaults sweep 256–1408 px at two roughness levels with a 1500 MB cap. Adjust via
+`SIZES`, `ROUGHNESS` and `RUN_MEMORY` if the box is tighter. Paste back the printed table
+or the JSON, and Wave 2's ladder gets real numbers.
 
 ## Security
 
