@@ -3,7 +3,12 @@
 import { useControls, button } from 'leva';
 import { FilterMethod } from '@/lib/terrainFilters';
 import type { TextureType } from '@/lib/useTerrainData';
-import { useState } from 'react';
+import {
+  DEFAULT_BASE_THICKNESS_MM,
+  DEFAULT_MODEL_WIDTH_MM,
+  type PrintSettings,
+} from '@/lib/sceneExport';
+import { useRef, useState } from 'react';
 
 interface ControlsPanelProps {
   textureType: TextureType;
@@ -23,8 +28,10 @@ interface ControlsPanelProps {
   onExportJPEG: () => void;
   onExportPNG: () => void;
   onExportGLB: () => void;
-  onExportOBJ: () => void;
-  onExportSTL: () => void;
+  /** Printable solid — takes the print settings owned by this panel. */
+  onExportOBJ: (settings: PrintSettings) => void;
+  /** Printable solid — takes the print settings owned by this panel. */
+  onExportSTL: (settings: PrintSettings) => void;
   onExportSVG: () => void;
 }
 
@@ -52,6 +59,14 @@ export default function ControlsPanel({
 }: ControlsPanelProps) {
   const [exportFormat, setExportFormat] = useState<'jpeg' | 'png' | 'glb' | 'obj' | 'stl' | 'svg'>('png');
 
+  // Leva's `button` callback closes over the render in which it was registered, so the
+  // print settings are held in a ref that each control writes through. Reading state
+  // here would export whatever the values were when the panel first mounted.
+  const printSettings = useRef<PrintSettings>({
+    modelWidthMm: DEFAULT_MODEL_WIDTH_MM,
+    baseThicknessMm: DEFAULT_BASE_THICKNESS_MM,
+  });
+
   const handleExport = () => {
     switch (exportFormat) {
       case 'jpeg':
@@ -64,10 +79,10 @@ export default function ControlsPanel({
         onExportGLB();
         break;
       case 'obj':
-        onExportOBJ();
+        onExportOBJ({ ...printSettings.current });
         break;
       case 'stl':
-        onExportSTL();
+        onExportSTL({ ...printSettings.current });
         break;
       case 'svg':
         onExportSVG();
@@ -148,6 +163,26 @@ export default function ControlsPanel({
         'SVG (Wireframe)': 'svg',
       },
       onChange: (value) => setExportFormat(value as typeof exportFormat),
+    },
+    // STL and OBJ only. STL carries no unit, so the printed object is whatever size the
+    // slicer assumes — naming the millimetres here is what makes the export concrete.
+    'Model size (mm)': {
+      value: DEFAULT_MODEL_WIDTH_MM,
+      min: 20,
+      max: 500,
+      step: 1,
+      onChange: (value) => {
+        printSettings.current.modelWidthMm = value as number;
+      },
+    },
+    'Base thickness (mm)': {
+      value: DEFAULT_BASE_THICKNESS_MM,
+      min: 0.5,
+      max: 20,
+      step: 0.5,
+      onChange: (value) => {
+        printSettings.current.baseThicknessMm = value as number;
+      },
     },
     'Save': button(() => handleExport()),
   });

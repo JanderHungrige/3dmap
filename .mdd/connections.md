@@ -1,103 +1,107 @@
 ---
 generated: 2026-08-06
-doc_count: 17
-connection_count: 16
-overlap_count: 11
+doc_count: 18
+connection_count: 14
+overlap_count: 4
 ---
 
-# Path Tree
+# Connections
+
+Generated from `.mdd/docs/*.md` frontmatter only.
+
+## Path Tree
 
 ```
-Cityscape
-└── Buildings
-    ├── 13-building-geometry-builder        complete
-    ├── 14-merged-buildings-mesh            complete
-    └── 15-building-lifecycle-and-disposal  complete
-Display
-└── Modes
-    └── 16-no-texture-mode  complete
-Export
-└── Printable
-    └── 17-printable-solid-builder  complete
-Platform
-└── Deployment
-    ├── 01-standalone-build-health  complete
-    ├── 02-dockerfile               complete
-    ├── 03-local-compose            complete
-    ├── 04-dev-deployment-branch    complete
-    ├── 05-build-and-push-workflow  complete
-    ├── 06-deploy-compose-envfiles  complete
-    ├── 07-auto-deploy-cron         complete
-    └── 08-npm-proxy-hosts          complete
-Terrain
-├── Filtering
-│   ├── 09-fast-hampel-filter     complete
-│   └── 11-terrain-filter-worker  complete
-├── Pipeline
-│   └── 10-memoized-terrain-pipeline  complete
-└── Rendering
-    └── 12-renderer-runtime-tuning  complete
+├── Cityscape
+│   └── Buildings
+│       ├── Buildings  13-building-geometry-builder  complete
+│       ├── Buildings  14-merged-buildings-mesh  complete
+│       └── Buildings  15-building-lifecycle-and-disposal  complete
+├── Display
+│   └── Modes
+│       └── Modes  16-no-texture-mode  complete
+├── Export
+│   └── Printable
+│       ├── Printable  17-printable-solid-builder  complete
+│       └── Printable  18-printable-export-wiring  complete
+├── Platform
+│   └── Deployment
+│       ├── Deployment  01-standalone-build-health  complete
+│       ├── Deployment  02-dockerfile  complete
+│       ├── Deployment  03-local-compose  complete
+│       ├── Deployment  04-dev-deployment-branch  complete
+│       ├── Deployment  05-build-and-push-workflow  complete
+│       ├── Deployment  06-deploy-compose-envfiles  complete
+│       ├── Deployment  07-auto-deploy-cron  complete
+│       └── Deployment  08-npm-proxy-hosts  complete
+└── Terrain
+    ├── Filtering
+    │   ├── Filtering  09-fast-hampel-filter  complete
+    │   └── Filtering  11-terrain-filter-worker  complete
+    ├── Pipeline
+    │   └── Pipeline  10-memoized-terrain-pipeline  complete
+    └── Rendering
+        └── Rendering  12-renderer-runtime-tuning  complete
 ```
 
-# Dependency Graph
+## Dependency Graph
 
 ```mermaid
 graph TD
+  d01[01-standalone-build-health]:::complete
+  d02[02-dockerfile]:::complete
+  d03[03-local-compose]:::complete
+  d04[04-dev-deployment-branch]:::complete
+  d05[05-build-and-push-workflow]:::complete
+  d06[06-deploy-compose-envfiles]:::complete
+  d07[07-auto-deploy-cron]:::complete
+  d08[08-npm-proxy-hosts]:::complete
+  d09[09-fast-hampel-filter]:::complete
+  d10[10-memoized-terrain-pipeline]:::complete
+  d11[11-terrain-filter-worker]:::complete
+  d12[12-renderer-runtime-tuning]:::complete
+  d13[13-building-geometry-builder]:::complete
+  d14[14-merged-buildings-mesh]:::complete
+  d15[15-building-lifecycle-and-disposal]:::complete
+  d16[16-no-texture-mode]:::complete
+  d17[17-printable-solid-builder]:::complete
+  d18[18-printable-export-wiring]:::complete
+
+  d02 --> d01
+  d03 --> d02
+  d04 --> d01
+  d04 --> d02
+  d04 --> d03
+  d05 --> d04
+  d06 --> d02
+  d06 --> d05
+  d07 --> d06
+  d08 --> d07
+  d10 --> d09
+  d11 --> d09
+  d11 --> d10
+  d12 --> d10
+  d14 --> d13
+  d15 --> d14
+  d18 --> d17
+
   classDef complete fill:#00e5cc,color:#000
   classDef in_progress fill:#ffaa00,color:#000
   classDef draft fill:#888,color:#fff
   classDef deprecated fill:#555,color:#aaa
-  n13["13-building-geometry-builder"]:::complete
-  n14["14-merged-buildings-mesh"]:::complete
-  n15["15-building-lifecycle-and-disposal"]:::complete
-  n16["16-no-texture-mode"]:::complete
-  n17["17-printable-solid-builder"]:::complete
-  n01["01-standalone-build-health"]:::complete
-  n02["02-dockerfile"]:::complete
-  n03["03-local-compose"]:::complete
-  n04["04-dev-deployment-branch"]:::complete
-  n05["05-build-and-push-workflow"]:::complete
-  n06["06-deploy-compose-envfiles"]:::complete
-  n07["07-auto-deploy-cron"]:::complete
-  n08["08-npm-proxy-hosts"]:::complete
-  n09["09-fast-hampel-filter"]:::complete
-  n11["11-terrain-filter-worker"]:::complete
-  n10["10-memoized-terrain-pipeline"]:::complete
-  n12["12-renderer-runtime-tuning"]:::complete
-  n13 --> n14
-  n14 --> n15
-  n01 --> n02
-  n02 --> n03
-  n01 --> n04
-  n02 --> n04
-  n03 --> n04
-  n04 --> n05
-  n02 --> n06
-  n05 --> n06
-  n06 --> n07
-  n07 --> n08
-  n09 --> n11
-  n10 --> n11
-  n09 --> n10
-  n10 --> n12
 ```
 
-# Source File Overlap
+## Source File Overlap
 
-| Source file | Docs |
-|-------------|------|
-| `.github/workflows/deploy.yml` | 05-build-and-push-workflow, 06-deploy-compose-envfiles |
-| `Dockerfile` | 02-dockerfile, 06-deploy-compose-envfiles |
-| `app/page.tsx` | 16-no-texture-mode, 01-standalone-build-health |
-| `components/Buildings.tsx` | 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal, 16-no-texture-mode |
-| `components/CanvasControls.tsx` | 01-standalone-build-health, 12-renderer-runtime-tuning |
-| `components/CityscapeMap.tsx` | 14-merged-buildings-mesh, 16-no-texture-mode, 11-terrain-filter-worker, 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning |
-| `components/MapCanvas.tsx` | 16-no-texture-mode, 11-terrain-filter-worker, 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning |
-| `lib/buildingGeometry.ts` | 13-building-geometry-builder, 15-building-lifecycle-and-disposal, 17-printable-solid-builder |
-| `lib/terrainFilters.ts` | 09-fast-hampel-filter, 11-terrain-filter-worker |
-| `lib/useMergedBuildings.ts` | 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal |
-| `lib/useTerrainData.ts` | 16-no-texture-mode, 11-terrain-filter-worker, 10-memoized-terrain-pipeline |
+Files referenced by 2+ docs:
 
-# Warnings
+| File | Docs |
+|------|------|
+| `components/CityscapeMap.tsx` | 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal, 16-no-texture-mode, 18-printable-export-wiring |
+| `components/MapCanvas.tsx` | 10-memoized-terrain-pipeline, 12-renderer-runtime-tuning, 16-no-texture-mode, 18-printable-export-wiring |
+| `components/CanvasControls.tsx` | 12-renderer-runtime-tuning, 18-printable-export-wiring |
+| `lib/buildingGeometry.ts` | 13-building-geometry-builder, 17-printable-solid-builder, 18-printable-export-wiring |
 
-(none)
+## Warnings
+
+None. Every `depends_on` target exists, no cycles, every doc has a `path`.

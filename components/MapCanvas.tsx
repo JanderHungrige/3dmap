@@ -8,7 +8,7 @@ import { BoundingBox } from '@/lib/tileUtils';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { heatmapColorCss } from '@/lib/heatmapTexture';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
-import { CanvasControls } from './CanvasControls';
+import { CanvasControls, type CanvasExports } from './CanvasControls';
 import { TERRAIN_GREY } from '@/lib/displayColors';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
 
@@ -22,14 +22,7 @@ interface MapCanvasProps {
   useRealScale: boolean;
   onUseRealScaleChange: (value: boolean) => void;
   onLoadingChange: (loading: boolean) => void;
-  onExportReady: (exports: {
-    exportJPEG: () => void;
-    exportPNG: () => void;
-    exportGLB: () => void;
-    exportOBJ: () => void;
-    exportSTL: () => void;
-    exportSVG: () => void;
-  }) => void;
+  onExportReady: (exports: CanvasExports) => void;
 }
 
 /**

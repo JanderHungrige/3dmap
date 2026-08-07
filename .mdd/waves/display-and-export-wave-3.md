@@ -3,11 +3,11 @@ id: display-and-export-wave-3
 title: "Wave 3: Printable export wiring"
 initiative: display-and-export
 initiative_version: 1
-status: planned
+status: in_progress
 depends_on: display-and-export-wave-2
 demo_state: "Choosing STL and clicking Save downloads a watertight solid at the model size shown in the controls — terrain only when the scene came from Generate 3D Map, terrain plus buildings when it came from Generate Cityscape — and re-loading the downloaded file confirms zero boundary edges."
 created: 2026-08-04
-hash: ffd9a7f0
+hash: 5c6b04b9
 ---
 
 # Wave 3: Printable export wiring
@@ -38,7 +38,7 @@ serialisation, winding and any normal re-derivation `STLExporter` performs.
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | printable-export-wiring | — | planned | — |
+| 1 | printable-export-wiring | .mdd/docs/18-printable-export-wiring.md | complete | — |
 
 ### 1. printable-export-wiring
 Point the existing STL and OBJ exports at the Wave 2 solid builder instead of
@@ -60,11 +60,29 @@ image export renders on demand before reading back, and geometry export must lik
 assume a recent frame.
 
 ## Open Research
-- Confirm whether `STLExporter`'s binary output preserves triangle order and winding, or
-  re-derives normals — this determines whether the downloaded-file manifold check needs
-  to tolerate reordering.
-- A Manhattan model is ~325,000 terrain triangles plus a city of prisms. Establish what a
-  real slicer does with that; if it is impractical, terrain-triangle reduction becomes its
-  own wave rather than being smuggled in here.
-- Decide what happens when the user exports before any terrain has loaded — today the
-  export silently logs an error and produces nothing.
+
+- **[answered]** `STLExporter`'s binary output preserves triangle order and winding —
+  it iterates the index buffer in order (`STLExporter.js:80-101`) — and derives each
+  *face* normal from that winding rather than from the geometry's vertex normals
+  (`:154-159`). Vertices are written as `Float32` and the solid's positions are already
+  a `Float32BufferAttribute`, so the round-trip is bit-exact. The check needs **no**
+  reordering tolerance; a test asserts vertex-for-vertex identity on the first triangle.
+- **[still open — human step]** A Lower Manhattan Cityscape at 150 mm writes 203,208
+  triangles / 10.2 MB of binary STL. It re-parses cleanly, but no slicer has been timed
+  on it. If that turns out impractical, terrain-triangle reduction becomes its own wave
+  rather than being smuggled in here.
+- **[answered]** Exporting before terrain has loaded now reports
+  *"No terrain in the scene yet — generate a map before exporting a printable file."*
+  via `window.alert`, instead of a silent `console.error`. The old
+  `|| scene.children.find(c => c.type === 'Mesh')` fallback — which would export the
+  first arbitrary mesh as if it were the terrain — is removed.
+
+## Found while wiring
+
+The first STL the running app produced had **8 boundary edges**, all in the plane
+`z = -75`. Cause: `bboxClip` shaved a building straddling the bbox edge into a sliver,
+which `ExtrudeGeometry` extruded into an open shell. Wave 2's `capTriangulationIsComplete`
+guard only ran on shapes with interior rings, so it never looked. Fixed in
+`lib/buildingGeometry.ts` — the check now runs on every polygon, and uncappable footprints
+are dropped. No unit test could have caught this; it needed an end-to-end run on a real
+bbox. Full write-up in doc 18.
