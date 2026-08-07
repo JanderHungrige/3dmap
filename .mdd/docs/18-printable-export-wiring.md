@@ -19,6 +19,7 @@ routes: []
 models: []
 test_files:
   - lib/__tests__/sceneExport.test.ts
+  - lib/__tests__/controlsPanelExport.test.tsx
   - lib/__tests__/buildingGeometry.test.ts
 data_flow: .mdd/audits/flow-printable-export-wiring-2026-08-06.md
 last_synced: 2026-08-06
@@ -36,12 +37,11 @@ satisfies_contracts:
     verified_at: "lib/sceneExport.ts:116"
 security_read_sites: []
 known_issues:
-  - "The Export Format dropdown cannot be driven by an automated browser — a native
-    <select> ignores both synthetic change events and keyboard input in the headless
-    harness, as Leva's number inputs already did. The Save → handleExport → callback hop
-    is confirmed (a Save click produced terrain-map.png) and the STL/OBJ callbacks were
-    invoked directly with real settings against the real scene, but the specific
-    'select STL, then click Save' gesture is a human step."
+  - "`Mesh Resolution`'s onChange still reads the `meshResolution` prop from the render
+    that registered it, so the 'Ultra is heavy, continue?' confirm compares against a
+    stale value. Same stale-closure class as the Save bug fixed here, but harmless — the
+    worst case is the warning appearing when it need not. Not fixed, to keep this change
+    scoped."
   - "A dense city is ~203,000 triangles / 10 MB of binary STL at 150 mm. It writes and
     re-parses fine, but no slicer has been timed on it yet — see Open Research in the
     wave doc. Terrain decimation is deliberately left to a later wave rather than
@@ -205,6 +205,35 @@ interior rings, and no test built a scene from a bbox that cut through a real bu
 Only the end-to-end check — on bytes the live app wrote, from a bbox chosen at random —
 had a chance of hitting it.
 
+## The second thing wiring found: Save only ever exported PNG
+
+Reported from the running app — selecting STL and pressing Save downloaded
+`terrain-map.png`.
+
+`ControlsPanel` held the chosen format in `useState` and registered the button as
+`'Save': button(() => handleExport())`. **Leva registers a button's callback once, on the
+render that created it**, so `handleExport` closed over that first render's
+`exportFormat` — permanently `'png'`. Reading the live app's fiber confirmed it exactly:
+the Leva store said `stl`, the React state said `stl`, and Save still wrote a PNG.
+
+So no format other than the default had *ever* been reachable from the UI. That is why
+Wave 2 could truthfully say "nothing in the app calls this": the call existed, the button
+could not get to it.
+
+This is the same trap the print settings were already written around — the fix is to move
+`exportFormat` into a ref as well, read at click time. The state is gone entirely; Leva
+owns the displayed value, so nothing needed a re-render.
+
+`lib/__tests__/controlsPanelExport.test.tsx` pins it: render the panel, drive
+`levaStore.setValueAtPath('Export Format', …)` exactly as the dropdown does, click the
+real Save button, assert which handler fired. Before the fix, 5 of its 6 cases failed and
+the only passing one was "exports PNG by default".
+
+This also retires the earlier claim that "select STL, then click Save" was a human-only
+step — it is now covered by that test, and was additionally confirmed by hand in the
+browser (dropdown → STL, model size 200 mm, real Save click → `terrain-map.stl`,
+200.0000 mm, 0 boundary edges).
+
 ## Verification performed
 
 Against the **production build** (`next build` + `next start`), Lower Manhattan bbox
@@ -223,6 +252,7 @@ Against the **production build** (`next build` + `next start`), Lower Manhattan 
 | OBJ faces vs STL triangles | 203,208 = 203,208 ✅ |
 | Leva "Model size" slider → export settings | dragged to 444, ref read back 444 ✅ |
 | Export with the canvas idle (`frameloop="demand"`) | works — no render needed ✅ |
+| Dropdown → STL → real Save click | `terrain-map.stl`, 200.0000 mm, 0 boundary edges ✅ |
 
 The 4,304 non-manifold edges in the Cityscape model are coincident faces between
 touching buildings — expected, and exactly what doc 17 documents as meaningless on a

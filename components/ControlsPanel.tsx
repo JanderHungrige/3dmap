@@ -8,7 +8,10 @@ import {
   DEFAULT_MODEL_WIDTH_MM,
   type PrintSettings,
 } from '@/lib/sceneExport';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
+
+type ExportFormat = 'jpeg' | 'png' | 'glb' | 'obj' | 'stl' | 'svg';
+const DEFAULT_EXPORT_FORMAT: ExportFormat = 'png';
 
 interface ControlsPanelProps {
   textureType: TextureType;
@@ -57,18 +60,26 @@ export default function ControlsPanel({
   onExportSTL,
   onExportSVG,
 }: ControlsPanelProps) {
-  const [exportFormat, setExportFormat] = useState<'jpeg' | 'png' | 'glb' | 'obj' | 'stl' | 'svg'>('png');
-
-  // Leva's `button` callback closes over the render in which it was registered, so the
-  // print settings are held in a ref that each control writes through. Reading state
-  // here would export whatever the values were when the panel first mounted.
+  /**
+   * Everything the Save button reads lives in refs, never in state.
+   *
+   * Leva's `button` registers its callback once, on the render that created it. A
+   * callback that reads component *state* therefore sees that first render's values
+   * forever. `exportFormat` used to be `useState`, so Save always took the `'png'`
+   * branch: picking STL updated the dropdown and the state, and still downloaded
+   * terrain-map.png. Every non-default format was unreachable from the UI.
+   *
+   * Refs are read at click time, so they are always current. Nothing here needs to
+   * trigger a re-render either — Leva owns the visible values.
+   */
+  const exportFormat = useRef<ExportFormat>(DEFAULT_EXPORT_FORMAT);
   const printSettings = useRef<PrintSettings>({
     modelWidthMm: DEFAULT_MODEL_WIDTH_MM,
     baseThicknessMm: DEFAULT_BASE_THICKNESS_MM,
   });
 
   const handleExport = () => {
-    switch (exportFormat) {
+    switch (exportFormat.current) {
       case 'jpeg':
         onExportJPEG();
         break;
@@ -153,7 +164,7 @@ export default function ControlsPanel({
       },
     } : {}),
     'Export Format': {
-      value: exportFormat,
+      value: DEFAULT_EXPORT_FORMAT,
       options: {
         'PNG (Lossless Image)': 'png',
         'JPEG (Compressed Image)': 'jpeg',
@@ -162,7 +173,9 @@ export default function ControlsPanel({
         'STL (3D Printing)': 'stl',
         'SVG (Wireframe)': 'svg',
       },
-      onChange: (value) => setExportFormat(value as typeof exportFormat),
+      onChange: (value) => {
+        exportFormat.current = value as ExportFormat;
+      },
     },
     // STL and OBJ only. STL carries no unit, so the printed object is whatever size the
     // slicer assumes — naming the millimetres here is what makes the export concrete.
