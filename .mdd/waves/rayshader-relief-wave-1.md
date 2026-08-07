@@ -2,12 +2,12 @@
 id: rayshader-relief-wave-1
 title: "Wave 1: Renderer container and measured cost model"
 initiative: rayshader-relief
-initiative_version: 3
+initiative_version: 4
 status: planned
 depends_on: none
 demo_state: "One command builds the render container and turns a supplied heightmap into a rayshader relief PNG with the network switched off — and a calibration sweep reports peak RAM and wall time per stage across matrix sizes, producing the fitted cost constants every later quality decision depends on."
 created: 2026-08-07
-hash: ecc95414
+hash: 5caf358a
 ---
 
 # Wave 1: Renderer container and measured cost model
