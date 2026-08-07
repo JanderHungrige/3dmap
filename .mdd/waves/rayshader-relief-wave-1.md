@@ -138,7 +138,7 @@ For each run it records peak RSS, per-stage wall time, output dimensions and the
 that produced them, then fits bytes-per-pixel and seconds-per-pixel and emits a JSON
 report plus a readable table.
 
-**This must be runnable on the Hetzner host by you, in one command, emitting a report you
+**This must be runnable on the Netcup host by you, in one command, emitting a report you
 can paste back.** I have no shell on that box, so the local sweep establishes the model's
 *shape* and the host run supplies *its* coefficients. Designing for that hand-off is part
 of the feature, not an afterthought.

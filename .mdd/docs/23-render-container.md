@@ -75,7 +75,7 @@ wrapper, no supervisor.
 image, and pulling it on Apple Silicon fails with *"no matching manifest for
 linux/arm64/v8"*.
 
-This is correct for production, since the Hetzner host is amd64. It has one consequence
+This is correct for production, since the Netcup host is amd64. It has one consequence
 that matters for this wave: on an Apple Silicon development machine the image builds and
 runs **under emulation**, so it proves *correctness* and says nothing useful about
 *speed*. Any timing taken locally is an artefact of QEMU.
@@ -139,7 +139,7 @@ is a plain permission denial.
 
 macOS Docker Desktop hides this completely — its fuse bind mounts ignore uid, so the
 identical script passed locally. The same bug would have met the calibration run on the
-Hetzner host, which is exactly where it would have cost the most to diagnose. Both
+Netcup host, which is exactly where it would have cost the most to diagnose. Both
 `container_smoke.sh` and `calibrate.sh` now `chmod 777` their work directory.
 
 The general lesson for this initiative: **a bind-mount permission test on macOS proves

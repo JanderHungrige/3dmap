@@ -2,8 +2,8 @@
 id: rayshader-relief
 title: Rayshader relief — server-side rendering, painted on the live terrain
 status: active
-version: 4
-hash: 19471485
+version: 5
+hash: 65a613f2
 created: 2026-08-07
 ---
 
@@ -11,12 +11,29 @@ created: 2026-08-07
 
 ## Overview
 
-Make the rayshader render work on the Hetzner host, and turn its output into something
+Make the rayshader render work on the Netcup host, and turn its output into something
 you can actually move around in: the shaded relief becomes a **texture on the existing
 three.js terrain mesh**, so zooming, panning and orbiting are the OrbitControls the app
 already has — smooth by construction, with no new viewer to build.
 
 Generation may take minutes. Navigation must never wait for it.
+
+### The host, precisely (corrected 2026-08-07 — was mislabelled "Hetzner")
+
+Netcup VPS, Nuremberg — **2 vCore, 4 GB DDR5 ECC RAM, 128 GB NVMe**, 2.5 GBit interface.
+Shared with BattleFuel, Förderung and `3dmap-server`.
+
+4 GB total, split across four-plus stacks, is genuinely tight — this is not a rounding
+detail, it is the reason `usable_bytes()` (doc 22) reads the container's actual cgroup
+limit instead of a guess, and why `cores` defaults to **1** (doc 21) rather than letting
+`ray_shade` claim both vCores. It also means the renderer image itself (~5 GB) is a
+non-trivial fraction of disk, though disk has not been the binding constraint in practice
+(128 GB NVMe, 111 GB free as of 2026-08-07).
+
+One data point worth carrying forward: `dmesg` on the host shows a global OOM kill from
+2026-08-04 that took down a `next-server` process at ~2.67 GB RSS — unrelated to this
+initiative, but confirmation that this box's memory ceiling is real and has already been
+hit once.
 
 ## Where this actually stands (measured 2026-08-07)
 

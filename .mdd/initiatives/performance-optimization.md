@@ -19,7 +19,7 @@ initiative fixes the code-level causes; it is not about the deploy host.
 
 **Important scoping fact:** the 3D rendering is entirely client-side (`MapCanvas.tsx`
 and `CityscapeMap.tsx` are `'use client'`, Three.js runs in the browser). Interaction
-performance therefore depends on the *viewing* machine, not the Hetzner server. The
+performance therefore depends on the *viewing* machine, not the Netcup server. The
 only genuinely server-CPU-bound work is `/api/fetch-mapbox-buildings` (vector-tile
 parse + polygon clip), which affects initial cityscape load — that is deliberately
 deferred to the backlog (see `TODO.md`).

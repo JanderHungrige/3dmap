@@ -110,7 +110,7 @@ shading started, which is why `available` is limit-minus-current rather than the
 
 Docker Desktop on this machine uses cgroup **v2**, and the v1 paths are absent entirely —
 so the v1 branch is exercised by fixtures rather than by a live container. That is a
-deliberate limit of this verification: v1 will first meet a real kernel on the Hetzner
+deliberate limit of this verification: v1 will first meet a real kernel on the Netcup
 host.
 
 ## Security

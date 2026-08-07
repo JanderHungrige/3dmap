@@ -91,7 +91,7 @@ so the data can say so.
 
 ## The host is where the numbers come from
 
-This is designed to be run **by you, on the Hetzner host, in one command**, printing a
+This is designed to be run **by you, on the Netcup host, in one command**, printing a
 table you can paste back:
 
 ```bash
