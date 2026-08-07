@@ -152,13 +152,35 @@ Two bugs it caught, both of which would have made the host run useless:
 
 ## What to run on the host
 
+**From the repository root** — `/opt/3dmap2` per `deploy/SERVER-SETUP.md`. The script
+mounts `$PWD/scripts/r` into the container, so it cannot find the R modules from a
+subdirectory.
+
+The image comes from GHCR rather than being built on the host, via
+`.github/workflows/build-renderer.yml` (pulled forward from Wave 4 so Wave 1 can be
+finished). The workflow has a `workflow_dispatch` trigger precisely so an image can be
+produced from a feature branch without merging anything prematurely.
+
 ```bash
-scripts/calibrate.sh
+cd /opt/3dmap2
+git fetch origin && git checkout feat/rayshader-relief-wave-1
+docker pull ghcr.io/janderhungrige/3dmap-renderer:feat-rayshader-relief-wave-1
+scripts/calibrate.sh ghcr.io/janderhungrige/3dmap-renderer:feat-rayshader-relief-wave-1
 ```
 
-Defaults sweep 256–1408 px at two roughness levels with a 1500 MB cap. Adjust via
-`SIZES`, `ROUGHNESS` and `RUN_MEMORY` if the box is tighter. Paste back the printed table
-or the JSON, and Wave 2's ladder gets real numbers.
+The checkout is needed for `scripts/r/` and `scripts/calibrate.sh` themselves; the image
+supplies R and rayshader.
+
+Defaults sweep 256–1408 px at two roughness levels with a 1500 MB cap. On a tight box,
+lower them:
+
+```bash
+SIZES="256 512 768" RUN_MEMORY=800m scripts/calibrate.sh <image>
+```
+
+A run that OOMs is recorded as data marking the ceiling, so an over-ambitious sweep
+degrades into a finding rather than a failure. Paste back the printed table or the JSON
+and Wave 2's ladder gets real numbers.
 
 ## Security
 

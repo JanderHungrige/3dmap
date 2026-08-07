@@ -1,0 +1,111 @@
+name: build-renderer
+
+# Build the rayshader render container (doc 23) and push it to GHCR.
+#
+# Deliberately separate from build-and-push.yml:
+#   * different inputs — it only cares about Dockerfile.renderer and scripts/r/**
+#   * very different cost — ~5 GB image, so it must not sit in front of an app deploy
+#   * different lifecycle — the renderer changes far less often than the app
+#
+#   main            -> :main
+#   dev-deployment  -> :dev
+#   any other ref   -> :<branch-slug>, so a manual run can produce an image without
+#                      touching either deploy branch
+#
+# The host pulls it; nothing here SSHes anywhere.
+
+on:
+  push:
+    branches: [main, dev-deployment]
+    paths:
+      - 'Dockerfile.renderer'
+      - 'scripts/r/**'
+      - '.github/workflows/build-renderer.yml'
+  # Lets the image be built from a feature branch before it is merged — which is how
+  # the Wave 1 calibration gets an image onto the host without a premature merge.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-renderer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: janderhungrige
+  IMAGE: 3dmap-renderer
+
+jobs:
+  build-renderer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The base image is ~3.5 GB before our layers. The runner has room, but not so
+      # much that a stale toolchain cache is worth keeping around.
+      - name: Reclaim runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+          df -h / | tail -1
+
+      - name: Select image tag for this ref
+        id: cfg
+        run: |
+          case "${{ github.ref_name }}" in
+            main)           TAG=main ;;
+            dev-deployment) TAG=dev ;;
+            # Slugify anything else: feat/rayshader-relief-wave-1 -> feat-rayshader-relief-wave-1
+            *)              TAG=$(echo "${{ github.ref_name }}" | tr '/' '-' | tr -cd 'a-zA-Z0-9._-') ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tagging as :$TAG"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # linux/amd64 explicitly: rocker/geospatial publishes no arm64 image, and the
+      # Hetzner host is amd64. The runner is amd64 too, so this is a native build —
+      # unlike a local build on Apple Silicon, which is emulated (doc 23).
+      - name: Build & push renderer image
+        env:
+          DOCKER_BUILDKIT: "1"
+          IMG: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}
+          TAG: ${{ steps.cfg.outputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 -f Dockerfile.renderer \
+            -t "$IMG:$TAG" -t "$IMG:$SHA" .
+          docker push "$IMG:$TAG"
+          docker push "$IMG:$SHA"
+
+      # Same checks as scripts/r/tests/container_smoke.sh, on the image that was just
+      # pushed. A renderer that cannot load rayshader or needs the network should never
+      # reach the host.
+      - name: Smoke test the pushed image
+        env:
+          IMG: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}
+          TAG: ${{ steps.cfg.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bash scripts/r/tests/container_smoke.sh "$IMG:$TAG"
+
+      - name: Summary
+        run: |
+          {
+            echo "Pushed \`${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}:${{ steps.cfg.outputs.tag }}\`"
+            echo ""
+            echo "On the host:"
+            echo '```'
+            echo "cd /opt/3dmap2"
+            echo "docker pull ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}:${{ steps.cfg.outputs.tag }}"
+            echo "scripts/calibrate.sh ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE }}:${{ steps.cfg.outputs.tag }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
