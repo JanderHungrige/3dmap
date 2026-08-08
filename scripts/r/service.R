@@ -34,6 +34,7 @@ local({
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
 RELIEF_ID_PATTERN <- "^[0-9a-f]{32}$"
+RELIEF_KEY_PATTERN <- "^[0-9a-f]{64}$"
 # 256 is below any real WebGL limit (the spec floor is 2048), so clamping up cannot
 # exceed a genuine client's capability; 32768 is above every current GPU.
 TEXTURE_PX_MIN <- 256
@@ -198,6 +199,23 @@ handle_job <- function(id, deps) {
   job <- resolve_job(id, deps)
   if (!is.null(job$status)) return(job)
   ok_response(200, job_view(job))
+}
+
+#' The PNG for a cache key, with no job involved.
+#'
+#' POST /render answers a cache hit with {cached: true, cache_key} and creates no job —
+#' so without this there is no way to collect those bytes. Found by writing doc 29's
+#' client test before the client existed.
+handle_result_by_key <- function(key, deps) {
+  if (!is.character(key) || length(key) != 1 || !grepl(RELIEF_KEY_PATTERN, key)) {
+    return(fail_response(400, "invalid_cache_key",
+                         "a cache key is 64 hexadecimal characters"))
+  }
+  path <- cache_get(deps$cache_root, key)
+  if (is.null(path)) {
+    return(fail_response(404, "unknown_result", "no rendered image for that key"))
+  }
+  list(status = 200, content_type = "image/png", file = path)
 }
 
 handle_result <- function(id, deps) {

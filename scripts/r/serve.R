@@ -122,6 +122,9 @@ pr() |>
   }, parsers = c("multi", "octet")) |>
   pr_get("/jobs/<id>", function(id, res) respond(res, handle_job(id, DEPS))) |>
   pr_get("/jobs/<id>/result", function(id, res) respond(res, handle_result(id, DEPS))) |>
+  pr_get("/results/<key>", function(key, res) {
+    respond(res, handle_result_by_key(key, DEPS))
+  }) |>
   pr_set_docs(FALSE) |>
   # 0.0.0.0 inside a container that publishes no host port: reachable on the internal
   # docker network only. Wave 4 must never add a ports: mapping for this service.

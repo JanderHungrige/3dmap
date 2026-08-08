@@ -352,6 +352,36 @@ test_that("a done job whose png has been evicted is honest about it", {
   expect_equal(res$body$error, "result_evicted")
 })
 
+# --- results by cache key (the cache-hit collection path) ---------------------------------
+
+test_that("a cached png can be collected by key, with no job involved", {
+  key <- strrep("7", 64)
+  cache_root <- file.path(tmp, paste0("key-cache-", sample.int(1e9, 1)))
+  src <- file.path(tmp, "by-key.png")
+  png::writePNG(array(0.4, dim = c(4, 4, 3)), src)
+  cache_put(cache_root, key, src)
+
+  res <- handle_result_by_key(key, test_deps(cache_root = cache_root))
+
+  expect_equal(res$status, 200)
+  expect_equal(res$content_type, "image/png")
+})
+
+test_that("an unknown cache key is a 404", {
+  res <- handle_result_by_key(strrep("8", 64), test_deps())
+
+  expect_equal(res$status, 404)
+  expect_equal(res$body$error, "unknown_result")
+})
+
+test_that("a malformed cache key is rejected before it becomes a path", {
+  for (bad in c("../../etc/passwd", strrep("a", 32), strrep("A", 64), "")) {
+    res <- handle_result_by_key(bad, test_deps())
+    expect_equal(res$status, 400, info = bad)
+    expect_equal(res$body$error, "invalid_cache_key", info = bad)
+  }
+})
+
 # --- error shape --------------------------------------------------------------------------------
 
 test_that("no error response leaks a filesystem path", {

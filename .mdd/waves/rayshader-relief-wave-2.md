@@ -7,7 +7,7 @@ status: planned
 depends_on: rayshader-relief-wave-1
 demo_state: "The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache."
 created: 2026-08-08
-hash: 003db07a
+hash: ca956bcb
 ---
 
 # Wave 2: The render service — capabilities, jobs and cache
@@ -78,7 +78,7 @@ to it directly and a proxy is part of the transport rather than part of the UI.
 | 2 | relief-cache | [26](../docs/26-relief-cache.md) | complete | — |
 | 3 | relief-service-api | [27](../docs/27-relief-service-api.md) | complete | quality-ladder |
 | 4 | render-job-queue | [28](../docs/28-render-job-queue.md) | complete | relief-service-api, relief-cache |
-| 5 | app-relief-client | — | planned | relief-service-api, render-job-queue |
+| 5 | app-relief-client | [29](../docs/29-app-relief-client.md) | complete | relief-service-api, render-job-queue |
 
 ### 1. quality-ladder
 The arithmetic that decides what the user is allowed to ask for, corrected and given a
@@ -181,12 +181,20 @@ accumulate job records for renders nobody collected.
 ### 5. app-relief-client
 The Next.js half: the app can ask, and gets an answer.
 
-`app/api/rayshader-render/route.ts` is deleted. All 129 lines of it are unreachable —
-it spawns a hardcoded macOS conda path (`:31`), passes the Mapbox token as an argument
-(`:39`), and smuggles a base64 PNG through stdout between `___IMAGE_START___` markers
-(`:83-90`). Every one of those is something the Wave 1 design deliberately removed.
+**Correction, 2026-08-08.** This section originally said
+`app/api/rayshader-render/route.ts` would be deleted here. That contradicted the same
+wave doc's "not in this wave: no removal of the 2D poster view" two paragraphs later, and
+it contradicted the initiative, which stages the poster removal in Wave 4 *precisely
+because it is user-visible*. It also rested on a wrong premise: the route is only dead in
+a container. On a machine with the conda R environment present — including the developer's
+— the "Generate Rayshader Map" button still works today, and its replacement does not
+arrive until Wave 3 paints relief on the mesh.
 
-In its place, routes that proxy to the sidecar over the internal network — the browser
+So nothing is removed in this wave. The old route, the button and the
+`viewMode === 'rayshader'` branch all keep working; Wave 4 retires them together, as
+planned.
+
+What this feature adds are routes that proxy to the sidecar over the internal network — the browser
 must never learn the renderer's address, and the renderer must never be reachable from
 outside the compose network:
 

@@ -7,5 +7,41 @@ services:
     container_name: 3dmap2-app
     env_file:
       - .env
+    environment:
+      # The compose service name, not a literal host. This is the only place the app
+      # learns where the renderer is.
+      RELIEF_SERVICE_URL: http://renderer:8000
+    depends_on:
+      renderer:
+        condition: service_healthy
     ports:
       - "3000:3000"
+
+  renderer:
+    build:
+      context: .
+      dockerfile: Dockerfile.renderer
+    image: 3dmap2-renderer:local
+    container_name: 3dmap2-renderer
+    # NO ports: mapping, deliberately. The renderer is reachable from the app over the
+    # compose network and from nowhere else. Every test in this wave asserts it works
+    # with the network switched off entirely; publishing a port here would undo the
+    # property the whole initiative was built to preserve. Wave 4 must not add one.
+    environment:
+      RELIEF_PORT: "8000"
+      RELIEF_CACHE_DIR: /cache
+      RELIEF_WORK_DIR: /work
+      # One render at a time, one core each. The box is shared (doc 28).
+      RELIEF_MAX_CORES: "1"
+      RELIEF_MAX_QUEUE: "4"
+    volumes:
+      - relief-cache:/cache
+    # Chosen deliberately rather than discovered by crashing something: the calibration
+    # peaked at 1.34 GB for a 1408px render (doc 24), and callr means a second R process
+    # alongside the service (doc 28). Wave 4 re-measures the pair on the host before
+    # settling this number.
+    mem_limit: 1500m
+    cpus: 1.0
+
+volumes:
+  relief-cache:
