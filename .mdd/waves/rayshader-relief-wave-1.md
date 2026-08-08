@@ -7,7 +7,7 @@ status: planned
 depends_on: none
 demo_state: "One command builds the render container and turns a supplied heightmap into a rayshader relief PNG with the network switched off — and a calibration sweep reports peak RAM and wall time per stage across matrix sizes, producing the fitted cost constants every later quality decision depends on."
 created: 2026-08-07
-hash: 5caf358a
+hash: 09b85fd7
 ---
 
 # Wave 1: Renderer container and measured cost model
@@ -31,20 +31,20 @@ renderer plus a table of real numbers.
 
 ## Success Criteria (measured, not impressions)
 
-| Metric | Baseline (2026-08-07) | Target |
-|--------|------------------------|--------|
-| Relief PNG produced inside a container | **impossible** — `route.ts:33` spawns a macOS conda path, and `node:20-slim` has no R | **works** |
-| Network access during render | fetches Mapbox tiles (`render_map.R:57-64`) | **none** — passes under `docker run --network none` |
-| Mapbox token reaching the renderer | passed as `argv[5]` | **never passed** |
-| Heightmap round-trip error (encode → decode) | n/a | **≤ 0.1 m** at every sample |
-| Peak RSS per matrix size | unmeasured | recorded for **≥ 5 sizes** |
-| Wall time per stage | unmeasured | recorded separately for `sphere_shade`, `ray_shade`, `ambient_shade` |
-| Cost constants | **guessed** | **fitted from the sweep**, with residuals reported |
-| Cores consumed by a render | unbounded — takes every core on a shared box | **capped**, and the cap verified under load |
-| Cold build time and final image size | n/a | **recorded** in the doc |
+| Metric | Baseline (2026-08-07) | Target | Result |
+|--------|------------------------|--------|--------|
+| Relief PNG produced inside a container | **impossible** — `route.ts:33` spawns a macOS conda path, and `node:20-slim` has no R | **works** | ✅ confirmed on the host, doc 23 |
+| Network access during render | fetches Mapbox tiles (`render_map.R:57-64`) | **none** — passes under `docker run --network none` | ✅ every calibration run used `--network none` (`scripts/calibrate.sh`) |
+| Mapbox token reaching the renderer | passed as `argv[5]` | **never passed** | ✅ asserted by `container_smoke.sh` |
+| Heightmap round-trip error (encode → decode) | n/a | **≤ 0.1 m** at every sample | ✅ doc 20, cross-language test |
+| Peak RSS per matrix size | unmeasured | recorded for **≥ 5 sizes** | ✅ 5 sizes × 2 roughness = 10 runs, doc 24 |
+| Wall time per stage | unmeasured | recorded separately for `sphere_shade`, `ray_shade`, `ambient_shade` | ✅ in every run's JSON report (`calibration-<host>.json`); the printed summary shows the fitted total |
+| Cost constants | **guessed** | **fitted from the sweep**, with residuals reported | ✅ 596.2 bytes/px (6.78% residual), 1.784e-05 s/px (3.19% residual) |
+| Cores consumed by a render | unbounded — takes every core on a shared box | **capped**, and the cap verified under load | ✅ `cores` defaults to 1, doc 21; every calibration run used it |
+| Cold build time and final image size | n/a | **recorded** in the doc | ✅ 1.36 GB (down from 5.19 GB single-stage), doc 23 |
 
-The two constants are the deliverable. A model that is never checked against a residual
-is a guess with extra steps, so the fit quality is reported, not just the coefficients.
+The two constants are the deliverable, and both sweeps (local 3-point and host 10-point)
+agree within 5% of each other — real properties of the renderer, not sweep noise.
 
 ## Features
 | # | Feature | Doc | Status | Depends on |

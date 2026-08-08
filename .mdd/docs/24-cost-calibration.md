@@ -31,13 +31,14 @@ satisfies_contracts:
 security_read_sites: []
 known_issues:
   - "derive_ladder() divides usable memory by bytes-per-pixel without subtracting the
-    fitted intercept (163 MB on the host). At small memory budgets that overstates the
-    safe pixel count by roughly a third of the allowance. Harmless while the ladder is
-    bound by source resolution, but must be corrected before a memory-bound ladder is
-    offered to users in Wave 2."
-  - "The host sweep of 2026-08-08 topped out at 768 px and so reported bound_by: source.
-    The machine's real ceiling is still unmeasured; a wider sweep is needed before the
-    `crazy` level means anything."
+    fitted intercept (189.5 MB in the final host measurement). At small memory budgets
+    that overstates the safe pixel count. Not yet fixed — must be corrected before a
+    memory-bound ladder is offered to users in Wave 2."
+  - "The renderer's real OOM ceiling was deliberately never measured. Even a 256-1408 px
+    sweep with a 1500 MB cap never approached it (peak 1.34 GB at 1408 px). Finding the
+    true edge would mean deliberately exhausting memory on a shared 4 GB production host
+    — not attempted. Wave 4 sets an explicit, conservative container memory limit instead
+    of one discovered by crashing something."
 sister_projects: []
 ---
 
@@ -162,16 +163,50 @@ the local figures been taken as the model, every duration shown in the UI would 
 wrong by nearly an order of magnitude — which is precisely why doc 23 refuses to record
 emulated timings as measurements.
 
-### Not yet the ceiling
+### The full sweep (2026-08-08, `SIZES` default 256–1408, `RUN_MEMORY=1500m`)
 
-`bound by: source` means the ladder is limited by the largest matrix in the sweep, not by
-the machine. At 800 MB the memory bound works out around 915 px, so 768 px never tested
-the box. A wider sweep is needed before Wave 2 can offer a `crazy` level that means
-anything.
+```
+  256 x 256    relief=300    peak=180166656 bytes   total=1.523s
+  512 x 512    relief=300    peak=369647616 bytes   total=4.828s
+  768 x 768    relief=300    peak=530771968 bytes   total=11.101s
+  1024 x 1024  relief=300    peak=892162048 bytes   total=20.113s
+  1408 x 1408  relief=300    peak=1338048512 bytes  total=35.328s
+  256 x 256    relief=1500   peak=179568640 bytes   total=1.347s
+  512 x 512    relief=1500   peak=386957312 bytes   total=5.26s
+  768 x 768    relief=1500   peak=511832064 bytes   total=11.631s
+  1024 x 1024  relief=1500   peak=876302336 bytes   total=18.589s
+  1408 x 1408  relief=1500   peak=1337495552 bytes  total=36.066s
 
-Note also that `derive_ladder()` divides usable memory by bytes-per-pixel **without**
-subtracting the 163 MB intercept — at small budgets that is optimistic by roughly a
-third of the allowance, and should be corrected when the ceiling is established.
+  bytes/pixel   : 596.2      (intercept 189.5 MB, residual 6.78 %)
+  seconds/pixel : 1.784e-05  (residual 3.19 %)
+  runs fitted   : 10   failed: 0
+  bound by      : source
+```
+
+Consistent with the smaller sweep to within 5% on both constants (626.6 → 596.2
+bytes/px, 1.757e-05 → 1.784e-05 s/px) — good evidence these are real properties of the
+renderer, not sweep-specific noise.
+
+### `bound by: source` is the right answer here, not an unfinished sweep
+
+Even at 1408² with a 1500 MB container cap, peak usage was **1.34 GB — no OOM**. Finding
+the genuine memory ceiling would mean pushing well past 1408 px, deliberately, on a
+**shared production host with 4 GB total RAM** — the same host where an unrelated
+process was OOM-killed on 2026-08-04. That is not a test worth running here.
+
+It also would not teach us much: 1408 px is already close to the largest heightmap this
+app produces (~1511×1623, `rayshader_log.txt`). A ladder bounded by source resolution at
+that size already covers the realistic range.
+
+**Decision for Wave 4 (deploy):** rather than discover the memory edge empirically, the
+deployed renderer container gets an **explicit, conservative `--memory` limit** (e.g.
+1–1.5 GB) chosen deliberately, not found by crashing something. `usable_bytes()` (doc 22)
+already reads the container's own cgroup limit rather than the host's, so this requires
+no architecture change — only setting the limit at deploy time.
+
+The `derive_ladder()` intercept-subtraction gap noted below remains real and small
+(189.5 MB out of a 1–1.5 GB budget) but is no longer blocking — it should still be fixed
+before Wave 2 ships a user-facing ladder.
 
 ## Harness validated earlier (2026-08-07, emulated — those numbers were NOT the model)
 
