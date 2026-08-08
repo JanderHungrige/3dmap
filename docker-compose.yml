@@ -18,6 +18,13 @@ services:
       - "3000:3000"
 
   renderer:
+    # amd64 explicitly, because rocker/geospatial publishes no arm64 manifest at all.
+    # Without this, `docker compose build` on Apple Silicon fails outright with
+    # "no match for platform in manifest ... not found" — it is not a slow build, it is
+    # an impossible one. On the Netcup host (amd64) this is a no-op; on a Mac it selects
+    # QEMU emulation, which is correct but ~7.7x slower (doc 24) and therefore fine for
+    # checking behaviour and useless for measuring time.
+    platform: linux/amd64
     build:
       context: .
       dockerfile: Dockerfile.renderer

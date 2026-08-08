@@ -30,12 +30,16 @@ async function get(path) {
   const res = await fetch(`${BASE}${path}`);
   const type = res.headers.get('content-type') ?? '';
   const buf = Buffer.from(await res.arrayBuffer());
+  const isJson = type.includes('json');
   return {
     status: res.status,
     type,
     length: buf.length,
-    text: type.includes('json') ? buf.toString('utf8') : null,
-    json: type.includes('json') ? JSON.parse(buf.toString('utf8') || '{}') : null,
+    // Keep a snippet of a non-JSON body too. A 404 from Next.js is an HTML page, and
+    // reporting it as `null` hides the actual diagnosis — that the route is not in the
+    // image at all.
+    text: isJson ? buf.toString('utf8') : buf.toString('utf8').slice(0, 200),
+    json: isJson ? JSON.parse(buf.toString('utf8') || '{}') : null,
   };
 }
 
@@ -54,16 +58,20 @@ async function postRender() {
 }
 
 async function waitForApp() {
+  let last = 'no attempt made';
   for (let i = 0; i < 60; i++) {
     try {
       const res = await fetch(`${BASE}/api/health`);
       if (res.ok) return;
-    } catch {
-      /* not up yet */
+      last = `HTTP ${res.status}`;
+    } catch (e) {
+      last = e.cause?.code ?? e.message;
     }
     await sleep(1000);
   }
-  fail('the app never answered /api/health');
+  // Say which address was tried and why it failed: "connection refused" on a loopback
+  // address means Next.js bound elsewhere (Docker sets HOSTNAME to the container id).
+  fail(`the app never answered ${BASE}/api/health — last error: ${last}`);
 }
 
 async function main() {
@@ -71,6 +79,9 @@ async function main() {
 
   // --- capabilities, straight through the proxy to the renderer -----------------------
   const caps = await get('/api/relief/capabilities?max_texture_px=8192&source_pixels=2452353');
+  if (caps.status === 404) {
+    fail('capabilities is 404 — the app image predates the /api/relief routes; rebuild it');
+  }
   if (caps.status !== 200) fail(`capabilities returned ${caps.status}: ${caps.text}`);
   if (!caps.json.levels || !caps.json.bound_by) fail(`capabilities body looks wrong: ${caps.text}`);
   pass('the app reached the renderer over the compose network');

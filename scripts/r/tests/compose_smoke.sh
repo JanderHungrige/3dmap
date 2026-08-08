@@ -37,7 +37,12 @@ if [ ! -f .env ]; then
   echo "  (no .env — copied .env.example for the duration of this test)"
 fi
 
-docker compose up -d >/dev/null 2>&1 || fail "compose up failed"
+# --build is not optional. Without it compose reuses whatever `3dmap2-app:local` already
+# exists, and this test will happily pass against an image built weeks ago — which is how
+# the first run reported 404 for every /api/relief route while /api/health answered fine.
+# A smoke test that can silently exercise stale code is worse than no smoke test.
+echo "  building images (the renderer is emulated on Apple Silicon — this is slow)..."
+docker compose up -d --build || fail "compose up --build failed"
 APP="$(docker compose ps -q app)"
 [ -n "$APP" ] || fail "the app container is not running"
 
@@ -72,7 +77,14 @@ docker cp /tmp/relief-hm.json "$APP:/tmp/hm.json" >/dev/null
 docker cp scripts/relief-compose-driver.mjs "$APP:/tmp/driver.mjs" >/dev/null
 
 # ---------------------------------------------------------------- everything else, from inside
-docker exec "$APP" node /tmp/driver.mjs http://127.0.0.1:3000 || fail "the driver reported a failure"
+#
+# Target the container's own hostname, not 127.0.0.1. Docker sets HOSTNAME to the
+# container id and Next.js standalone binds to exactly that interface — the startup line
+# reads "Local: http://<container-id>:3000" — so loopback inside the container answers
+# nothing. Published ports still work (they DNAT to the container IP), which is why this
+# is invisible in production and fatal here.
+docker exec "$APP" sh -c 'node /tmp/driver.mjs "http://$(hostname):3000"' \
+  || fail "the driver reported a failure"
 
 echo
 echo "All compose smoke checks passed."
