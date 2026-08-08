@@ -203,13 +203,29 @@ Note `memory.source` came back as `cgroup-v2` with `limit_bytes` set, rather tha
 `meminfo` fallback seen in doc 27's earlier run — doc 22's probe reading the real
 container limit, once `--memory` is actually applied.
 
-**Verification gap, stated plainly.** These numbers come from `next dev` on the host with
-`RELIEF_SERVICE_URL` pointed at a temporarily published renderer port. The route handlers,
-the multipart forwarding, the polling and the binary streaming are all real. What is
-**not** yet proven in this session is the compose path itself — service-name resolution
-(`http://renderer:8000`) and the no-published-port property — because building the app
-image stalled on a registry metadata fetch for `node:20-slim`. `compose_smoke.sh` performs
-exactly those checks and is committed; it needs one clean run.
+**Compose path verified 2026-08-08, second attempt.** `compose_smoke.sh` ran clean end to
+end: both images built (`platform: linux/amd64` fixed a hard failure on Apple Silicon —
+`rocker/geospatial` has no arm64 manifest), the renderer answered on no host port, and the
+app reached it over the compose network by service name (`http://renderer:8000`). All 9
+driver checks passed, including the cache-hit collection-by-key path.
+
+```
+capabilities            bound_by=memory  high=799px  ~11.40s
+POST /api/relief/render 624 ms -> job id
+stages through proxy    sphere_shade -> height_overlay -> ray_shade -> ambient_shade
+result                  image/png, 77662 bytes, type intact
+identical resubmit      168 ms, cached, no job
+result-by-key           byte-identical to result-by-job
+malformed ids/keys      refused at the proxy
+```
+
+Two defects in the compose file itself were found only by running it for real, neither
+visible to any unit test: `docker compose build` had no `platform: linux/amd64` on the
+renderer, making it **unbuildable** (not slow — impossible) on Apple Silicon; and the
+first driver run targeted `127.0.0.1` inside the app container, which answers nothing
+because Docker sets `HOSTNAME` to the container id and Next.js standalone binds to
+exactly that interface. Both fixed; see `docker-compose.yml` and
+`scripts/relief-compose-driver.mjs`.
 
 ## Known Issues
 
@@ -221,10 +237,6 @@ exactly those checks and is committed; it needs one clean run.
   `compose_smoke.sh` copies `.env.example` for the duration of a run and removes it again
   only if it created it. A real fix is either bumping the Compose requirement or moving
   the Mapbox variables to `environment:` with `${VAR:-}` defaults.
-- **The compose path is unverified in this session.** `compose_smoke.sh` exists and
-  checks it (including asserting the renderer answers on no host port), but the app image
-  build stalled on `load metadata for docker.io/library/node:20-slim`. Run it before
-  Wave 3 depends on the wiring.
 - The app's standalone image carries no `curl`, no `wget` and no `pngjs` (a
   devDependency). Anything driving it from the inside has to use `node` and its global
   `fetch`, and fixtures have to be built on the host and copied in — which is what

@@ -7,7 +7,7 @@ status: in_progress
 depends_on: rayshader-relief-wave-1
 demo_state: "The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache."
 created: 2026-08-08
-hash: 08bf7e94
+hash: 37c26ebe
 ---
 
 # Wave 2: The render service — capabilities, jobs and cache
@@ -230,19 +230,21 @@ answered:
 | Is the cache key complete? | Closed and *enforced*: an unclassified `relief_params()` field raises at key time. The one exclusion, `cores`, is proven by rendering at 1 and 2 cores and comparing sha256 (doc 26). |
 | What poll interval leaves `frameloop="demand"` alone? | Client backs off 1s -> 2s -> 5s and is abortable (doc 29). The frame-loop half genuinely needs Wave 3's UI to answer. |
 
-**Two things block closing it**, both recorded in the feature docs:
+**One thing blocked closing it; now resolved.** `compose_smoke.sh` ran clean 2026-08-08
+after two fixes surfaced by running it for real: `platform: linux/amd64` on the renderer
+service (`rocker/geospatial` has no arm64 manifest — the build was not slow, it was
+*impossible* on Apple Silicon without this), and the driver targeting the app container's
+own hostname rather than `127.0.0.1` (Docker sets `HOSTNAME` to the container id; Next.js
+standalone binds to exactly that interface). All 9 driver checks passed: capabilities
+through the proxy, a full render tracked through 4 stages, the PNG served with its type
+intact, an instant cache hit, and the cache-hit collection-by-key path.
 
-1. `compose_smoke.sh` has never had a clean run. The app image could not be built —
-   this machine's Docker daemon cannot pull any base image (`hello-world` hangs; the
-   host's own network is fine). The proxy was instead verified against real Next.js route
-   handlers and a real renderer container, which covers everything except compose's
-   service-name resolution and the no-published-port assertion.
-2. Every timing is emulated. The host is ~7.7x faster (doc 24), and the parent+child peak
-   RSS that Wave 4's `--memory` limit must be set against is still unmeasured —
-   `/sys/fs/cgroup/memory.peak` does not exist on this kernel.
-
-Per the project's own rule, a wave is not done on a localhost demo. Close this after
-`compose_smoke.sh` passes and the service has been exercised on the Netcup host.
+**One thing still blocks it.** Every timing recorded so far is emulated — the host is
+~7.7x faster (doc 24) — and the parent+child peak RSS that Wave 4's `--memory` limit must
+be chosen against is still unmeasured (`/sys/fs/cgroup/memory.peak` is absent on this
+kernel). Per the project's own rule, a wave is not done on a localhost demo. Close this
+after the renderer image has been exercised on the Netcup host — `queue_smoke.sh` there
+reports real submit/poll latency and real peak memory.
 
 ## Open Research
 
