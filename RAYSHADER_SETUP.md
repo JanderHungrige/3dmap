@@ -1,144 +1,58 @@
-# Rayshader Setup Guide
+# Rayshader Setup
 
-## Current Status
+> **Superseded 2026-08-08.** This file used to be a conda/CRAN installation guide written
+> before any of it existed, and every substantive claim in it had gone stale: the route
+> was described as a placeholder returning fake SVGs, the recommendation was to install R
+> locally via conda, and the suggested render call was `plot_3d()`. None of that is how
+> this works. The content is replaced rather than deleted because `CLAUDE.md`, `TODO.md`
+> and two initiative docs link here.
 
-The rayshader-render API route is currently a **placeholder** that generates fake SVG images. To make it work with real R/rayshader rendering, you need:
+## How rayshader actually runs
 
-## What's Missing
+There is no local R toolchain to set up, and none is wanted. The renderer is a
+**separate container** — "Option 3" in the old version of this file, chosen deliberately
+in the `rayshader-relief` initiative and built in its Wave 1.
 
-1. **R is not installed** in the `3dmap2` conda environment
-2. **rayshader R package** is not installed
-3. **R dependencies** for rayshader are not installed
+- `Dockerfile.renderer` — multi-stage, `rocker/geospatial` to build, `rocker/r-ver:4.4.2`
+  to run. 1.36 GB. Published to `ghcr.io/janderhungrige/3dmap-renderer` by
+  `.github/workflows/build-renderer.yml`.
+- `scripts/r/` — the renderer itself: `render_cli.R` (entry point), `relief.R` (the
+  shading stack), `heightmap.R` (the wire format), `memory.R` (cgroup-aware budget),
+  `fit_cost_model.R` (the quality ladder).
+- **No GPU, and none needed.** The script is 2D only — `sphere_shade` →
+  `height_shade` overlay → `ray_shade` → `ambient_shade` → `save_png`. `RGL_USE_NULL=TRUE`
+  stays set; nothing may reintroduce `plot_3d`/rgl.
+- **No network, and no Mapbox token.** The container takes a heightmap and returns a PNG.
+  It runs under `--network none`, and `scripts/r/tests/container_smoke.sh` asserts both.
 
-## Conda Environment Analysis
-
-### Available in Conda-Forge:
-- ✅ `r-base` - R programming language
-- ✅ `r-raster` - Raster data manipulation
-- ✅ `r-rgl` - 3D visualization (required by rayshader)
-- ✅ `r-ggplot2` - Plotting (some rayshader functions use this)
-
-### NOT Available in Conda-Forge:
-- ❌ `r-rayshader` - Must be installed via R's `install.packages()`
-
-## Rayshader Dependencies
-
-Rayshader requires these R packages (will auto-install when installing rayshader):
-- `doParallel`
-- `foreach`
-- `Rcpp`
-- `progress`
-- `raster` (available in conda)
-- `scales`
-- `png`
-- `jpeg`
-- `rgl` (version 1.3.16+, available in conda)
-- `terrainmeshr`
-- `rayimage` (version 0.22.3+)
-- `rayvertex` (version 0.13.1+)
-- `rayrender` (version 0.39.2+)
-
-## Installation Steps
-
-### Step 1: Install R Base from Conda-Forge
+## Running it
 
 ```bash
-conda activate 3dmap2
-conda install -c conda-forge r-base
+scripts/r/tests/container_smoke.sh <image>
 ```
-
-### Step 2: Install R Packages Available in Conda (Optional but Recommended)
-
-These can be installed via conda for better dependency management:
 
 ```bash
-conda install -c conda-forge r-raster r-rgl r-ggplot2
+Rscript scripts/r/tests/test_heightmap.R
 ```
 
-### Step 3: Install Rayshader and Remaining Dependencies via R
-
-Since `rayshader` is not in conda-forge, install it via R's package manager:
+The calibration sweep must be run on the real host — Apple Silicon runs this amd64 image
+under QEMU and measured **7.7× slower**, so a local timing is not a measurement:
 
 ```bash
-# Activate environment first
-conda activate 3dmap2
-
-# Install rayshader (will auto-install dependencies)
-Rscript -e "install.packages('rayshader', repos='https://cloud.r-project.org')"
+scripts/calibrate.sh <image> [output.json]
 ```
 
-Or interactively:
-```bash
-R
-> install.packages("rayshader")
-> q()
-```
+## Where the real documentation lives
 
-### Step 4: Verify Installation
+| Topic | Doc |
+|-------|-----|
+| The plan, the host, the product decisions | `.mdd/initiatives/rayshader-relief.md` |
+| Heightmap wire format (16-bit PNG + JSON sidecar) | `.mdd/docs/20-heightmap-codec.md` |
+| The shading script and its per-stage timings | `.mdd/docs/21-relief-render-script.md` |
+| Reading the container's real memory budget | `.mdd/docs/22-memory-probe.md` |
+| The container, and why it is multi-stage | `.mdd/docs/23-render-container.md` |
+| The measured cost constants | `.mdd/docs/24-cost-calibration.md` |
 
-```bash
-conda activate 3dmap2
-Rscript -e "library(rayshader); cat('Rayshader version:', packageVersion('rayshader'), '\n')"
-```
-
-## System Dependencies
-
-Rayshader may also require system libraries for graphics rendering:
-- **macOS**: X11/XQuartz (usually pre-installed)
-- **Linux**: libX11, libGL, mesa libraries
-- **Windows**: Usually handled automatically
-
-For macOS, if you encounter issues with rgl, you may need:
-```bash
-brew install xquartz  # if not already installed
-```
-
-## Implementation Approach
-
-Once R and rayshader are installed, you have three options:
-
-### Option 1: Direct R Script Execution (Simplest)
-- Modify `/app/api/rayshader-render/route.ts` to:
-  - Use Node.js `child_process` to execute an R script
-  - Pass bounding box as JSON
-  - R script fetches elevation data and renders with rayshader
-  - Returns PNG image as base64
-
-### Option 2: Docker Container
-- Create a Docker image with R + rayshader
-- Execute via `docker run` from Node.js
-- More isolated but requires Docker
-
-### Option 3: External R Service
-- Deploy R service separately (AWS Lambda, etc.)
-- Call via HTTP from Next.js API route
-- Best for production scaling
-
-## Recommended: Option 1 Implementation
-
-For local development, Option 1 is simplest. You'll need to:
-
-1. Create an R script (`scripts/render_rayshader.R`) that:
-   - Accepts bounding box via command line or JSON
-   - Fetches Mapbox Terrain-RGB tiles (similar to your existing tileStitcher.ts)
-   - Converts to elevation matrix
-   - Renders with `rayshader::plot_3d()` or `rayshader::plot_gg()`
-   - Saves PNG and returns base64
-
-2. Modify the API route to call this R script using `child_process.spawn()`
-
-## Testing
-
-After installation, test with:
-```bash
-conda activate 3dmap2
-Rscript -e "library(rayshader); demo(rayshader)"
-```
-
-## Notes on Conda vs CRAN
-
-- **Conda advantages**: Better system dependency management, version pinning
-- **CRAN advantages**: More packages, latest versions
-- **Hybrid approach** (recommended): Install R base and common packages via conda, install specialized packages like rayshader via CRAN
-
-This hybrid approach gives you the best of both worlds.
+`app/api/rayshader-render/route.ts` is **dead code** as of this writing — it spawns a
+hardcoded macOS conda path. It is deleted in `rayshader-relief` Wave 2 and replaced by
+proxy routes to the renderer service.
