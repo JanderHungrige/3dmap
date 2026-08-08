@@ -11,6 +11,7 @@ import { heatmapColorCss } from '@/lib/heatmapTexture';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
 import { resolveTerrainTexture } from '@/lib/terrainTexture';
 import { CanvasControls, type CanvasExports } from './CanvasControls';
+import { ReliefCapabilityProbe } from './ReliefCapabilityProbe';
 import { TERRAIN_GREY } from '@/lib/displayColors';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
 
@@ -24,6 +25,8 @@ interface MapCanvasProps {
   useRealScale: boolean;
   /** The rayshader render (doc 33). Null until one has been produced. */
   reliefTexture?: THREE.Texture | null;
+  /** This renderer's WebGL texture ceiling, for the quality ladder (doc 32). */
+  onMaxTextureSize?: (limit: number) => void;
   onUseRealScaleChange: (value: boolean) => void;
   onLoadingChange: (loading: boolean) => void;
   onExportReady: (exports: CanvasExports) => void;
@@ -277,6 +280,7 @@ export default function MapCanvas({
   filterMethod,
   useRealScale,
   reliefTexture = null,
+  onMaxTextureSize,
   onUseRealScaleChange,
   onLoadingChange,
   onExportReady,
@@ -450,6 +454,7 @@ export default function MapCanvas({
               filteredTerrain={filteredTerrain}
             />
             <CanvasControls onExportReady={onExportReady} />
+            {onMaxTextureSize && <ReliefCapabilityProbe onMaxTextureSize={onMaxTextureSize} />}
           </>
         )}
 
