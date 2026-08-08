@@ -10,7 +10,7 @@ routes: []
 models: []
 test_files: []
 data_flow: greenfield
-last_synced: 2026-07-11
+last_synced: 2026-08-08
 status: complete
 phase: all
 mdd_version: 11
@@ -19,7 +19,20 @@ path: Platform/Deployment
 integration_contracts: []
 satisfies_contracts: []
 security_read_sites: []
-known_issues: []
+known_issues:
+  - "(fixed 2026-08-08) This script used its own lock, `/tmp/3dmap-auto-deploy.lock`,
+    instead of the host-wide `/tmp/docker-image-deploy.lock` that battlefuel's copy
+    standardised on in 2026-07 and documents as mandatory for EVERY project on the box.
+    All projects share one dockerd, so 3dmap2 was serialised only against itself while
+    battlefuel's and funding-tender-tracker's minute-by-minute `docker image prune`
+    ran straight through its pulls. That made the 1.36 GB rayshader renderer image
+    unpullable: four attempts, four extraction failures on the same base layer, each
+    naming a different just-written file as missing. Taking the project-local lock by
+    hand did not help, which is what finally identified the cause. Now on the shared
+    lock, waiting rather than skipping."
+  - "(fixed 2026-08-08) The final `docker image prune -f` was unfiltered. Now
+    `--filter until=24h`, as a second line of defence for anything reaching the daemon
+    without the shared lock."
 sister_projects: ["/Users/jwh/Code/funding-tender-tracker (script copied from here)"]
 ---
 

@@ -1,6 +1,6 @@
 # 3dmap2 — Server Rollout Runbook
 
-How to get 3dmap2 running on the Hetzner host (`159.195.148.193`, the same box already
+How to get 3dmap2 running on the Netcup host (`159.195.148.193`, the same box already
 running BattleFuel + funding-tender-tracker) and keep it auto-updating on every push.
 Two environments:
 

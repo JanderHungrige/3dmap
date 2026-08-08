@@ -13,7 +13,7 @@ created: 2026-07-09
 
 ## Overview
 Deploy 3dmap2 (the Next.js/deck.gl/Mapbox 3D terrain map app — the more advanced of
-two "3D map" projects, see `sister_projects` note below) to the same Hetzner server
+two "3D map" projects, see `sister_projects` note below) to the same Netcup server
 already running BattleFuel/Förderung (159.195.148.193), reusing the same GHCR image +
 branch-per-environment + `auto-deploy.sh` cron + NPM pattern established there.
 `main` builds/deploys the prod stack on port **3006**; `dev-deployment` builds/deploys
@@ -42,7 +42,7 @@ route — see Known Issues). No database.
 |------|------|------------|--------|
 | Wave 1 | waves/docker-deploy-wave-1.md | 3dmap2 runs as a standalone Next.js production build in a container locally via `docker compose up`, serves the UI on localhost, and responds on `/api/health`. | complete |
 | Wave 2 | waves/docker-deploy-wave-2.md | Pushing to `main` or `dev-deployment` builds and pushes a tagged image (`:main`/`:dev`) to `ghcr.io/janderhungrige/3dmap` via GitHub Actions. | complete |
-| Wave 3 | waves/docker-deploy-wave-3.md | `3dmap.jeanquestenterprise.de` (port 3006, prod) and `3dmap-dev.jeanquestenterprise.de` (port 3005, dev) are live on the Hetzner server, proxied through NPM, and auto-update on push via cron + `auto-deploy.sh`. | complete (live rollout confirmed 2026-08-04: both domains 200 on /api/health, cron auto-deploy demonstrated end to end) |
+| Wave 3 | waves/docker-deploy-wave-3.md | `3dmap.jeanquestenterprise.de` (port 3006, prod) and `3dmap-dev.jeanquestenterprise.de` (port 3005, dev) are live on the Netcup server, proxied through NPM, and auto-update on push via cron + `auto-deploy.sh`. | complete (live rollout confirmed 2026-08-04: both domains 200 on /api/health, cron auto-deploy demonstrated end to end) |
 
 ## Sister Projects
 - `JanderHungrige/3dmap-server` (`/Users/jwh/Code/3DMap`) — the Python/FastAPI

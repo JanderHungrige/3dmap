@@ -183,7 +183,7 @@ The slider allows you to adjust terrain visibility without changing the underlyi
 
 ## Server Deployment
 
-Production deployment runs on a shared Hetzner host (`159.195.148.193`, alongside other
+Production deployment runs on a shared Netcup host (`159.195.148.193`, alongside other
 projects) using the same pattern as its sibling apps: a prebuilt image on GitHub
 Container Registry (GHCR), one Docker Compose stack per environment, and a host cron job
 (`deploy/auto-deploy.sh`) that polls GHCR and rolls new images. TLS + domains are handled

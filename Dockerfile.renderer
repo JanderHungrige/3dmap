@@ -1,0 +1,112 @@
+# Rayshader relief renderer.
+#
+# A sidecar, not part of the Next.js image: it keeps the app's build fast, isolates a
+# heavy C++ dependency tree, and lets the renderer be memory-capped and restarted on its
+# own. It is reachable only on the internal docker network.
+#
+# Multi-stage, because the single-stage version was 5.19 GB and the host could not pull
+# it reliably — every attempt died mid-stream at a different layer. rocker/geospatial
+# carries RStudio, the tidyverse and a full LaTeX installation, none of which shade a
+# heightmap. The build stage keeps them; the runtime stage does not.
+
+# ---------------------------------------------------------------- builder
+#
+# rocker/geospatial has GDAL/GEOS/PROJ and their headers already compiled, which is what
+# makes installing terra (and therefore rayshader, via raster) a pull rather than a long
+# build. It is a fine place to *build*; it is a wasteful place to *run*.
+FROM rocker/geospatial:4.4.2 AS builder
+
+# rayshader Imports rgl, whose SystemRequirements are "OpenGL and GLU Library". Nothing
+# here calls a 3D function, but the package must link and load.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libgl1-mesa-dev \
+      libglu1-mesa-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install into an isolated library rather than the image's own site-library, so the
+# runtime stage can copy a self-contained set instead of inheriting the tidyverse.
+#
+# `R_LIBS_SITE` is what does the isolating, NOT `.libPaths()` alone. `.libPaths(x)` sets
+# the path to `unique(c(x, .Library.site, .Library))` — it *re-appends* the site library
+# rather than replacing it. With rocker/geospatial's preinstalls still visible,
+# install.packages saw `progress` (a rayshader Import) as already present and skipped it,
+# and the runtime image then failed to load rayshader at all. Pointing R_LIBS_SITE at the
+# build directory empties `.Library.site` and forces every dependency to land there.
+#
+# The Posit codename is read from the base image, never hardcoded: rocker/geospatial:4.4.2
+# is Ubuntu *noble*, and a URL pinned to the wrong release does not error — it quietly
+# serves source packages, so the only symptom is an hour-long build for no visible reason.
+RUN mkdir -p /build/lib \
+    && CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")" \
+    && echo "Posit binaries for: $CODENAME" \
+    && R_LIBS_SITE=/build/lib R -e ".libPaths('/build/lib'); \
+             options(repos = c(CRAN = 'https://packagemanager.posit.co/cran/__linux__/${CODENAME}/latest')); \
+             install.packages(c('rayshader', 'png', 'jsonlite'), lib = '/build/lib', \
+                              Ncpus = parallel::detectCores())"
+
+# Prove the copied set is complete *here*, where the failure is cheap to read — seeing
+# only /build/lib, exactly as the runtime stage will. Without this the first sign of a
+# missing transitive dependency is a broken image several minutes downstream.
+RUN R_LIBS_SITE=/build/lib R --no-echo -e ".libPaths('/build/lib'); \
+      library(rayshader); library(png); library(jsonlite); \
+      cat('builder: package set is self-contained\n')"
+
+# Derive the runtime library packages from the binaries that will actually be shipped,
+# rather than maintaining a hand-written list.
+#
+# `ldd` every compiled object under /build/lib, resolve each shared library back to its
+# Debian package, and hand the result to the runtime stage. A hardcoded list was the
+# first attempt and was wrong within one build: it had been derived from a *different*
+# package set and missed libwebpmux, which `ragg` needs. This cannot drift, because it is
+# computed from the same tree that gets copied.
+#
+# The `sed` rewrites /lib/... to /usr/lib/..., because ldd reports the usrmerge symlink
+# path while dpkg's database records the real one — without it dpkg matches almost
+# nothing and the list comes out near-empty.
+RUN find /build/lib -name "*.so" -print0 \
+      | xargs -0 -r ldd 2>/dev/null \
+      | awk '/=> \// {print $3}' | sort -u \
+      | sed 's|^/lib/|/usr/lib/|' \
+      | xargs -r dpkg -S 2>/dev/null \
+      | cut -d: -f1 | tr ',' '\n' | sed 's/^ *//' | sort -u \
+      > /build/apt-runtime-packages.txt \
+    && echo "runtime packages derived: $(wc -l < /build/apt-runtime-packages.txt)"
+
+# ---------------------------------------------------------------- runtime
+#
+# Same R version and the same Ubuntu release as the builder — mandatory, since the copied
+# packages contain compiled objects linked against this distribution's libraries.
+FROM rocker/r-ver:4.4.2
+
+# Runtime libraries only, no -dev headers, and the list comes from the builder rather
+# than from this file — see the derivation step in the build stage.
+#
+# Caveat worth knowing: `ldd` sees libraries that are *linked*, not ones loaded later via
+# dlopen (GDAL's format plugins, for instance). Nothing here calls GDAL, so that gap is
+# theoretical for this renderer — but it is why the smoke test renders a real heightmap
+# instead of only checking that the library loads.
+COPY --from=builder /build/apt-runtime-packages.txt /tmp/apt-runtime-packages.txt
+RUN apt-get update \
+    && xargs -a /tmp/apt-runtime-packages.txt apt-get install -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /tmp/apt-runtime-packages.txt
+
+COPY --from=builder /build/lib /usr/local/lib/R/site-library
+
+# Never create an rgl device. The renderer is 2D only and there is no GPU or X server.
+ENV RGL_USE_NULL=TRUE
+
+WORKDIR /app
+COPY scripts/r /app/r
+
+# Non-root. The renderer only ever reads a heightmap and writes a PNG.
+RUN useradd --create-home --uid 10001 renderer \
+    && mkdir -p /work && chown renderer:renderer /work
+USER renderer
+
+# Prove the library actually loads, rather than that a process is alive — the failure
+# this catches is a missing system library, which a liveness check would sail past. That
+# matters far more here than it did single-stage: this image was assembled from parts.
+HEALTHCHECK --interval=30s --timeout=30s --start-period=10s --retries=3 \
+  CMD R -q -e "suppressMessages(library(rayshader)); cat('ok')" || exit 1
+
+ENTRYPOINT ["Rscript", "/app/r/render_cli.R"]
