@@ -4,7 +4,7 @@ title: Cost calibration — the measured constants the quality ladder rests on
 edition: 3dmap2
 initiative: rayshader-relief
 wave: rayshader-relief-wave-1
-wave_status: active
+wave_status: complete
 depends_on: [23-render-container, 22-memory-probe]
 relates: [21-relief-render-script, 22-memory-probe, 23-render-container]
 source_files:

@@ -1,7 +1,7 @@
 ---
-generated: 2026-08-07
-doc_count: 19
-connection_count: 15
+generated: 2026-08-08
+doc_count: 24
+connection_count: 19
 overlap_count: 5
 ---
 
@@ -23,9 +23,15 @@ Generated from `.mdd/docs/*.md` frontmatter only.
 │   └── Modes
 │       └── Modes  16-no-texture-mode  complete
 ├── Export
-│   └── Printable
-│       ├── Printable  17-printable-solid-builder  complete
-│       └── Printable  18-printable-export-wiring  complete
+│   ├── Printable
+│   │   ├── Printable  17-printable-solid-builder  complete
+│   │   └── Printable  18-printable-export-wiring  complete
+│   └── Relief
+│       ├── Relief  20-heightmap-codec  complete
+│       ├── Relief  21-relief-render-script  complete
+│       ├── Relief  22-memory-probe  complete
+│       ├── Relief  23-render-container  complete
+│       └── Relief  24-cost-calibration  complete
 ├── Platform
 │   └── Deployment
 │       ├── Deployment  01-standalone-build-health  complete
@@ -69,6 +75,11 @@ graph TD
   d17[17-printable-solid-builder]:::complete
   d18[18-printable-export-wiring]:::complete
   d19[19-controls-panel-ux]:::complete
+  d20[20-heightmap-codec]:::complete
+  d21[21-relief-render-script]:::complete
+  d22[22-memory-probe]:::complete
+  d23[23-render-container]:::complete
+  d24[24-cost-calibration]:::complete
 
   d02 --> d01
   d03 --> d02
@@ -88,6 +99,10 @@ graph TD
   d15 --> d14
   d18 --> d17
   d19 --> d18
+  d21 --> d20
+  d23 --> d21
+  d24 --> d23
+  d24 --> d22
 
   classDef complete fill:#00e5cc,color:#000
   classDef in_progress fill:#ffaa00,color:#000

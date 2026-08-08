@@ -4,7 +4,7 @@ title: Relief render script — rayshader as a function of a heightmap
 edition: 3dmap2
 initiative: rayshader-relief
 wave: rayshader-relief-wave-1
-wave_status: active
+wave_status: complete
 depends_on: [20-heightmap-codec]
 relates: [20-heightmap-codec, 22-memory-probe]
 source_files:

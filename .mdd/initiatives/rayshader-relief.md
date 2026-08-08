@@ -2,8 +2,8 @@
 id: rayshader-relief
 title: Rayshader relief — server-side rendering, painted on the live terrain
 status: active
-version: 5
-hash: 65a613f2
+version: 6
+hash: 9d2d2c2e
 created: 2026-08-07
 ---
 
@@ -193,7 +193,7 @@ is an informed choice rather than a dare.
 
 | Wave | File | Demo-state | Status |
 |------|------|------------|--------|
-| Wave 1 | waves/rayshader-relief-wave-1.md | One command builds the render container and turns a supplied heightmap into a rayshader relief PNG with the network switched off — and a calibration sweep reports peak RAM and wall time per stage across matrix sizes, producing the fitted cost constants every later quality decision depends on. | planned |
+| Wave 1 | waves/rayshader-relief-wave-1.md | One command builds the render container and turns a supplied heightmap into a rayshader relief PNG with the network switched off — and a calibration sweep reports peak RAM and wall time per stage across matrix sizes, producing the fitted cost constants every later quality decision depends on. | complete |
 | Wave 2 | waves/rayshader-relief-wave-2.md | The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache. | planned |
 | Wave 3 | waves/rayshader-relief-wave-3.md | Choosing "Rayshader Relief" and a quality level renders the shaded terrain from the app's own filtered heightmap, paints it on the mesh in provably correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout — including while a render is running. | planned |
 | Wave 4 | waves/rayshader-relief-wave-4.md | Both containers deploy to dev and prod unattended through the existing CI and cron, with memory and CPU limits proven to keep a "crazy" render from disturbing the other stacks on the box, and the retired 2D poster path removed. | planned |

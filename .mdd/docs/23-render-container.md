@@ -4,7 +4,7 @@ title: Render container — rayshader as an isolated, network-free sidecar
 edition: 3dmap2
 initiative: rayshader-relief
 wave: rayshader-relief-wave-1
-wave_status: active
+wave_status: complete
 depends_on: [21-relief-render-script]
 relates: [21-relief-render-script, 22-memory-probe, 02-dockerfile]
 source_files:

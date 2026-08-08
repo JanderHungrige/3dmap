@@ -4,7 +4,7 @@ title: Heightmap codec — the wire format between the app and the renderer
 edition: 3dmap2
 initiative: rayshader-relief
 wave: rayshader-relief-wave-1
-wave_status: active
+wave_status: complete
 depends_on: []
 relates: [21-relief-render-script, 11-terrain-filter-worker]
 source_files:

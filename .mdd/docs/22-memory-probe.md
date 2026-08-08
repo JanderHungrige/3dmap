@@ -4,7 +4,7 @@ title: Memory probe — how much RAM this render may actually use
 edition: 3dmap2
 initiative: rayshader-relief
 wave: rayshader-relief-wave-1
-wave_status: active
+wave_status: complete
 depends_on: []
 relates: [21-relief-render-script, 24-cost-calibration]
 source_files:
