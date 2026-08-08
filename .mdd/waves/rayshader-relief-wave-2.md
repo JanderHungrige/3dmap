@@ -3,11 +3,11 @@ id: rayshader-relief-wave-2
 title: "Wave 2: The render service — capabilities, jobs and cache"
 initiative: rayshader-relief
 initiative_version: 6
-status: planned
+status: in_progress
 depends_on: rayshader-relief-wave-1
 demo_state: "The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache."
 created: 2026-08-08
-hash: ca956bcb
+hash: 08bf7e94
 ---
 
 # Wave 2: The render service — capabilities, jobs and cache
@@ -216,6 +216,33 @@ rollout are Wave 4's.
 **Not in this wave:** no Texture-dropdown entry, no `THREE.Texture`, no mesh painting, no
 removal of the 2D poster view. Wave 2 is demonstrated with `curl` and a browser devtools
 network tab.
+
+## Where this stands (2026-08-08)
+
+All five features are built, documented and tested; the wave is **not** closed. Every
+clause of the demo-state is demonstrable locally, and the open research questions are all
+answered:
+
+| Question | Answer |
+|----------|--------|
+| How does plumber background a job on 1 vCore? | `callr` — already in the image, `future` is not, and a detached script gives up the process handle an OOM kill makes essential. Measured ~18 ms polls during a render (doc 28). |
+| Where does `MAX_TEXTURE_SIZE` come from? | `gl.capabilities.maxTextureSize` on the three.js renderer the app already owns, reached with `useThree`. Not a throwaway canvas (doc 29). |
+| Is the cache key complete? | Closed and *enforced*: an unclassified `relief_params()` field raises at key time. The one exclusion, `cores`, is proven by rendering at 1 and 2 cores and comparing sha256 (doc 26). |
+| What poll interval leaves `frameloop="demand"` alone? | Client backs off 1s -> 2s -> 5s and is abortable (doc 29). The frame-loop half genuinely needs Wave 3's UI to answer. |
+
+**Two things block closing it**, both recorded in the feature docs:
+
+1. `compose_smoke.sh` has never had a clean run. The app image could not be built —
+   this machine's Docker daemon cannot pull any base image (`hello-world` hangs; the
+   host's own network is fine). The proxy was instead verified against real Next.js route
+   handlers and a real renderer container, which covers everything except compose's
+   service-name resolution and the no-published-port assertion.
+2. Every timing is emulated. The host is ~7.7x faster (doc 24), and the parent+child peak
+   RSS that Wave 4's `--memory` limit must be set against is still unmeasured —
+   `/sys/fs/cgroup/memory.peak` does not exist on this kernel.
+
+Per the project's own rule, a wave is not done on a localhost demo. Close this after
+`compose_smoke.sh` passes and the service has been exercised on the Netcup host.
 
 ## Open Research
 
