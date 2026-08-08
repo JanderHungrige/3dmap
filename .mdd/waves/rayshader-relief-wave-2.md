@@ -7,7 +7,7 @@ status: planned
 depends_on: rayshader-relief-wave-1
 demo_state: "The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache."
 created: 2026-08-08
-hash: 7219e6a6
+hash: b357329a
 ---
 
 # Wave 2: The render service — capabilities, jobs and cache
@@ -76,7 +76,7 @@ to it directly and a proxy is part of the transport rather than part of the UI.
 |---|---------|-----|--------|------------|
 | 1 | quality-ladder | [25](../docs/25-quality-ladder.md) | complete | — |
 | 2 | relief-cache | [26](../docs/26-relief-cache.md) | complete | — |
-| 3 | relief-service-api | — | planned | quality-ladder |
+| 3 | relief-service-api | [27](../docs/27-relief-service-api.md) | complete | quality-ladder |
 | 4 | render-job-queue | — | planned | relief-service-api, relief-cache |
 | 5 | app-relief-client | — | planned | relief-service-api, render-job-queue |
 
