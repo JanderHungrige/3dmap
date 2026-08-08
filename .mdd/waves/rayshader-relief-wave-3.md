@@ -117,7 +117,7 @@ predicted from handing the service the app's own array instead of letting it fet
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | heightmap-export | — | planned | — |
+| 1 | heightmap-export | [30](../docs/30-heightmap-export.md) | complete | — |
 | 2 | relief-texture-mode | — | planned | — |
 | 3 | relief-quality-control | — | planned | — |
 | 4 | relief-texture-pipeline | — | planned | heightmap-export, relief-texture-mode, relief-quality-control |

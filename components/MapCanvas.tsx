@@ -5,6 +5,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoundingBox } from '@/lib/tileUtils';
+import { calculateDistanceMeters } from '@/lib/geoDistance';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { heatmapColorCss } from '@/lib/heatmapTexture';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
@@ -23,33 +24,6 @@ interface MapCanvasProps {
   onUseRealScaleChange: (value: boolean) => void;
   onLoadingChange: (loading: boolean) => void;
   onExportReady: (exports: CanvasExports) => void;
-}
-
-/**
- * Calculate approximate distance in meters between two lat/lon coordinates
- * Uses the Haversine formula for better accuracy, but simplified for small distances
- */
-function calculateDistanceMeters(
-  lon1: number, lat1: number,
-  lon2: number, lat2: number
-): number {
-  // Earth's radius in meters
-  const R = 6371000;
-
-  // Convert degrees to radians
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-
-  // Average latitude for longitude distance calculation
-  const avgLat = (lat1 + lat2) * Math.PI / 360;
-
-  // Haversine formula
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return R * c;
 }
 
 function TerrainMesh({
