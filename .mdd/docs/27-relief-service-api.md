@@ -56,9 +56,14 @@ security_read_sites:
   - "scripts/r/service.R — handle_result resolves a job id to a cache path; ids are
     validated against ^[0-9a-f]{32}$ before any path is built"
 known_issues:
-  - "Until doc 28 installs a real queue, serve.R falls back to a stub store and POST
-    /render answers 503 queue_full. The code is right but the message is not: there is
-    no queue to be full. Resolved when job_queue.R lands."
+  - "RESOLVED 2026-08-08 by doc 28. Until the queue landed, serve.R used a stub store and
+    POST /render answered 503 queue_full with no queue to be full. job_queue.R now backs
+    it and the message is truthful."
+  - "FIXED 2026-08-08. GET /jobs/<id>/result served the PNG as application/json: respond()
+    set the Content-Type header and returned the raw vector, which the route's JSON
+    serializer then re-encoded as base64 (213 KB became 292 KB). It now writes res$body
+    and returns the response object, which bypasses serialization. Found by curling the
+    container; no unit test could have seen it."
 
 sister_projects: []
 ---

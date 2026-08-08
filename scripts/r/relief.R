@@ -49,8 +49,12 @@ relief_params <- function(max_edge = 0,
 #' @param meta the heightmap sidecar; `metersPerPixel` becomes zscale
 #' @param params see relief_params()
 #' @param out_path where to write the PNG
+#' @param on_stage optional function(stage_name, completed_timings), called as each stage
+#'   BEGINS. This is how doc 28 reports progress while a render runs. It is an argument
+#'   rather than a relief_params() field on purpose: every field of relief_params() is
+#'   classified by the cache key (doc 26), and a callback does not change a pixel.
 #' @return list(path, dims = c(nx, ny), timings = named list of seconds)
-render_relief <- function(mat, meta, params = relief_params(), out_path) {
+render_relief <- function(mat, meta, params = relief_params(), out_path, on_stage = NULL) {
   if (is.null(meta$metersPerPixel) || !is.finite(meta$metersPerPixel)) {
     stop("relief: meta$metersPerPixel is required — zscale would otherwise be arbitrary")
   }
@@ -65,6 +69,7 @@ render_relief <- function(mat, meta, params = relief_params(), out_path) {
   started <- proc.time()[["elapsed"]]
 
   timed <- function(name, expr) {
+    if (is.function(on_stage)) on_stage(name, timings)
     t0 <- proc.time()[["elapsed"]]
     value <- force(expr)
     timings[[name]] <<- proc.time()[["elapsed"]] - t0

@@ -33,22 +33,31 @@ CONSTANTS <- list(
   seconds_intercept = as.numeric(Sys.getenv("RELIEF_SECONDS_INTERCEPT", "0"))
 )
 
-#' The queue arrives in doc 28. Until it does, the surface is honest about it rather than
-#' pretending to accept work it has no way to perform.
-unavailable_store <- function() {
-  list(enqueue = function(request) NULL, get = function(id) NULL)
-}
+source(file.path(this_dir, "job_queue.R"))
 
-job_store <- local({
-  queue_file <- file.path(this_dir, "job_queue.R")
-  if (file.exists(queue_file)) {
-    source(queue_file)
-    relief_job_store(work_dir = WORK_DIR, cache_root = CACHE_DIR, max_cores = MAX_CORES)
-  } else {
-    write("[relief] no job_queue.R — /render will report the renderer unavailable", stderr())
-    unavailable_store()
-  }
-})
+job_store <- relief_job_store(
+  work_dir = WORK_DIR, cache_root = CACHE_DIR, r_dir = this_dir, max_cores = MAX_CORES,
+  max_queue = as.integer(Sys.getenv("RELIEF_MAX_QUEUE", "4")),
+  job_ttl_seconds = as.numeric(Sys.getenv("RELIEF_JOB_TTL_SECONDS", "3600"))
+)
+
+# Advance the queue on plumber's own event loop, not only when a request arrives. A
+# client that submits and then disappears must not strand the finished child unreaped and
+# the next job unstarted — the queue cannot depend on being watched.
+PUMP_INTERVAL <- as.numeric(Sys.getenv("RELIEF_PUMP_SECONDS", "0.25"))
+schedule_pump <- function() {
+  later::later(function() {
+    tryCatch(job_store$pump(), error = function(e) {
+      write(paste("[relief] pump:", conditionMessage(e)), stderr())
+    })
+    schedule_pump()
+  }, PUMP_INTERVAL)
+}
+invisible(schedule_pump())
+
+# Kill a render rather than orphan it: an abandoned child on this box keeps eating memory
+# the neighbours need.
+reg.finalizer(environment(), function(e) job_store$shutdown(), onexit = TRUE)
 
 DEPS <- relief_deps(
   job_store = job_store,
@@ -65,8 +74,13 @@ DEPS <- relief_deps(
 respond <- function(res, result) {
   res$status <- result$status
   if (!is.null(result$file)) {
+    # Write the bytes onto the response and hand the response itself back. Returning the
+    # raw vector instead lets the route's JSON serializer re-encode it — which is exactly
+    # what happened first time round: a 213 KB PNG left as 292 KB of base64 labelled
+    # application/json, with the Content-Type header set correctly and ignored.
     res$setHeader("Content-Type", result$content_type)
-    return(readBin(result$file, "raw", file.info(result$file)$size))
+    res$body <- readBin(result$file, "raw", file.info(result$file)$size)
+    return(res)
   }
   result$body
 }
