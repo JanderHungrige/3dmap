@@ -201,40 +201,42 @@ validation. Two properties worth stating:
 
 ## Measured, 2026-08-08
 
-`queue_smoke.sh` against `--cpus 1 --memory 1500m`, a 256 x 256 render, on **emulated**
-Apple Silicon (so wall-clock is ~7.7x the host, per doc 24 — poll latency is the number
-that transfers, not the durations):
+Two runs. First, `queue_smoke.sh` against `--cpus 1 --memory 1500m` on **emulated** Apple
+Silicon, established the shape of the answer. Second, the **real Netcup host**, native
+amd64, gave the numbers Wave 4 actually needs:
 
 ```
-POST /render returned a job id in            0.57 s
-polled 24x during the render
-  slowest poll                               0.219 s
-  polls over 200 ms                          1 of 24  (at a stage boundary)
-  typical poll                               ~0.018 s
-stages observed   sphere_shade -> height_overlay -> ray_shade -> ambient_shade -> save
-identical request served from cache in       0.10 s   (no job created)
-peak concurrent R processes                  2        (service + exactly one render)
+                            emulated (Apple Silicon)   host (Netcup, native amd64)
+POST /render -> job id      0.57 s                      0.170 s
+typical poll                ~0.018 s                     (host: 0.066 s slowest of 10)
+polls over 200 ms           1 of 24                      0 of 10
+stages observed             4 (sphere_shade..save)       3 (sphere_shade, ray_shade,
+                                                              ambient_shade — smaller
+                                                              fixture, faster render)
+cache hit                   0.10 s, no job                0.028 s, no job
+peak R processes            2                             2
+peak container memory       unmeasured (kernel gap)       295 MB  (cap 1500 MB)
 ```
 
-**The open research question is answered: `callr` on one core is fine.** A typical poll
-during a render is ~18 ms — three orders of magnitude below the render itself. The tail is
-at stage boundaries, where the child writes progress and the parent's pump does its work,
-and it stays inside 220 ms even under emulation on a single core.
+**Both open questions are closed by the host run.** `callr` on one core holds up natively,
+not just under emulation — the slowest of 10 polls was 66 ms, none exceeded 200 ms, and
+the submit that looked slow under QEMU (0.57 s, against the wave's 500 ms criterion) came
+in at **170 ms** on real hardware. The emulation penalty was in the submit path too, not
+only in rendering — consistent with doc 24's general warning about trusting emulated
+timings for this renderer.
 
-Two caveats recorded honestly:
-
-- The 0.57 s submit is above the wave's 500 ms criterion, but it is an emulated figure and
-  the submit path is dominated by hashing the uploaded PNG for the cache key — not by
-  anything that scales with the render. It needs re-measuring on the host in Wave 4.
-- `/sys/fs/cgroup/memory.peak` does not exist on this Docker Desktop kernel — the same
-  gotcha doc 24 hit. The resident pair could not be measured here and **Wave 4 must
-  measure it on the host** before choosing the `--memory` limit.
+**Peak parent+child memory: 295 MB, against the 1500 MB cap.** `/sys/fs/cgroup/memory.peak`
+does not exist on Docker Desktop's kernel (the gap doc 24 also hit) but is present on the
+host, and it answers cleanly: a 256x256 render with the queue's own bookkeeping costs
+under 300 MB, comfortably inside doc 24's recommended 1-1.5 GB Wave 4 limit. This is the
+smallest fixture size in the calibration ladder — Wave 4 should re-check this figure at
+`crazy` quality (the 1408px sweep peaked at 1.34 GB for the render alone in doc 24) before
+finalizing the container's `--memory` value, since the queue adds its own resident cost on
+top of the render's.
 
 ## Known Issues
 
-- Peak memory of the parent+child pair is still unmeasured (see above). Wave 4's
-  container limit must be chosen against a real measurement, not against the
-  single-process figures in doc 24.
+(none — both items recorded here as open were closed by the host run above)
 
 ## Bugs
 

@@ -3,11 +3,11 @@ id: rayshader-relief-wave-2
 title: "Wave 2: The render service — capabilities, jobs and cache"
 initiative: rayshader-relief
 initiative_version: 6
-status: in_progress
+status: complete
 depends_on: rayshader-relief-wave-1
 demo_state: "The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache."
 created: 2026-08-08
-hash: 37c26ebe
+hash: b3a6697a
 ---
 
 # Wave 2: The render service — capabilities, jobs and cache
@@ -239,12 +239,19 @@ standalone binds to exactly that interface). All 9 driver checks passed: capabil
 through the proxy, a full render tracked through 4 stages, the PNG served with its type
 intact, an instant cache hit, and the cache-hit collection-by-key path.
 
-**One thing still blocks it.** Every timing recorded so far is emulated — the host is
-~7.7x faster (doc 24) — and the parent+child peak RSS that Wave 4's `--memory` limit must
-be chosen against is still unmeasured (`/sys/fs/cgroup/memory.peak` is absent on this
-kernel). Per the project's own rule, a wave is not done on a localhost demo. Close this
-after the renderer image has been exercised on the Netcup host — `queue_smoke.sh` there
-reports real submit/poll latency and real peak memory.
+**Closed 2026-08-08 — verified on the Netcup host, not just localhost.**
+`queue_smoke.sh` against the pushed branch's GHCR image, native amd64: submit **170 ms**
+(the emulated 570 ms was largely QEMU overhead, not the render), poll latency up to
+**66 ms** with none over 200 ms, and **peak parent+child memory of 295 MB** against the
+1500 MB cap doc 28 tested under — comfortably inside doc 24's recommended 1-1.5 GB Wave 4
+range for this fixture size. All 13 queue-smoke checks and all 9 compose-smoke checks
+passed. Every clause of the demo-state is demonstrated on real infrastructure.
+
+Two host hiccups along the way, both environmental rather than code: the checkout failed
+to overwrite `scripts/r/*` files left root-owned by an earlier container run (`sudo
+chown -R`, then `git checkout -- scripts/r`), and the host user was not in the `docker`
+group (added, needed a fresh login). Neither reflects anything wrong with this wave's
+code — recorded here so the next wave's host session doesn't re-diagnose it.
 
 ## Open Research
 
