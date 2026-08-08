@@ -121,6 +121,7 @@ export default function ControlsPanel({
         'Satellite (Hybrid)': 'satellite-streets',
         'Streets': 'streets',
         'Elevation Heatmap': 'heatmap',
+        'Rayshader Relief': 'relief',
         'No Texture (Grey Model)': 'none',
       },
       onChange: (value) => onTextureChange(value as TextureType),

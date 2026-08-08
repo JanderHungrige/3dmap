@@ -9,6 +9,7 @@ import { calculateDistanceMeters } from '@/lib/geoDistance';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { heatmapColorCss } from '@/lib/heatmapTexture';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
+import { resolveTerrainTexture } from '@/lib/terrainTexture';
 import { CanvasControls, type CanvasExports } from './CanvasControls';
 import { TERRAIN_GREY } from '@/lib/displayColors';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
@@ -21,6 +22,8 @@ interface MapCanvasProps {
   meshResolution: 128 | 256 | 512 | 1024;
   filterMethod: FilterMethod;
   useRealScale: boolean;
+  /** The rayshader render (doc 33). Null until one has been produced. */
+  reliefTexture?: THREE.Texture | null;
   onUseRealScaleChange: (value: boolean) => void;
   onLoadingChange: (loading: boolean) => void;
   onExportReady: (exports: CanvasExports) => void;
@@ -34,6 +37,7 @@ function TerrainMesh({
   useRealScale,
   mapTexture,
   heatmapTexture,
+  reliefTexture,
   filteredTerrain,
 }: {
   bbox: BoundingBox;
@@ -43,6 +47,7 @@ function TerrainMesh({
   useRealScale: boolean;
   mapTexture: THREE.Texture | null;
   heatmapTexture: THREE.Texture | null;
+  reliefTexture: THREE.Texture | null;
   filteredTerrain: FilteredTerrain | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -202,8 +207,11 @@ function TerrainMesh({
 
   // 'none' resolves to no map at all — otherwise a previously loaded satellite
   // texture would keep showing after switching to the grey model.
-  const texture =
-    textureType === 'heatmap' ? heatmapTexture : textureType === 'none' ? null : mapTexture;
+  const texture = resolveTerrainTexture(textureType, {
+    mapTexture,
+    heatmapTexture,
+    reliefTexture,
+  });
 
   if (texture) {
     texture.wrapS = THREE.RepeatWrapping;
@@ -268,6 +276,7 @@ export default function MapCanvas({
   meshResolution,
   filterMethod,
   useRealScale,
+  reliefTexture = null,
   onUseRealScaleChange,
   onLoadingChange,
   onExportReady,
@@ -437,6 +446,7 @@ export default function MapCanvas({
               useRealScale={useRealScale}
               mapTexture={mapTexture}
               heatmapTexture={heatmapTexture}
+              reliefTexture={reliefTexture}
               filteredTerrain={filteredTerrain}
             />
             <CanvasControls onExportReady={onExportReady} />
