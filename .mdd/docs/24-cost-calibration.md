@@ -30,10 +30,13 @@ satisfies_contracts:
     verified_at: "scripts/calibrate.sh:89"
 security_read_sites: []
 known_issues:
-  - "derive_ladder() divides usable memory by bytes-per-pixel without subtracting the
-    fitted intercept (189.5 MB in the final host measurement). At small memory budgets
-    that overstates the safe pixel count. Not yet fixed — must be corrected before a
-    memory-bound ladder is offered to users in Wave 2."
+  - "FIXED 2026-08-08 in doc 25 (Wave 2). derive_ladder() divided usable memory by
+    bytes-per-pixel without subtracting the fitted intercept (189.5 MB in the final host
+    measurement), overstating the safe pixel count by 22% at the 1.5 GB container cap.
+    memory_intercept_bytes is now a required argument with no default, so no caller can
+    reintroduce it by omission. Note the printed sweep table below therefore shows
+    LARGER ladder sizes than the current code produces — those figures are a historical
+    record of the old formula, not a regression."
   - "The renderer's real OOM ceiling was deliberately never measured. Even a 256-1408 px
     sweep with a 1500 MB cap never approached it (peak 1.34 GB at 1408 px). Finding the
     true edge would mean deliberately exhausting memory on a shared 4 GB production host

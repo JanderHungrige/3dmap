@@ -142,7 +142,22 @@ docker run --rm -v "$WORK:/work" -v "$PWD/scripts/r:/r:ro" --entrypoint Rscript 
   model <- fit_cost_model(runs)
   probe <- probe_memory()
   source_px <- max(vapply(runs, function(r) as.numeric(r\$pixels), numeric(1)))
-  ladder <- derive_ladder(usable_bytes(probe), model\$bytes_per_pixel\$slope, source_px)
+  # Every fitted constant is passed, including the intercept: the ladder must plan
+  # against the memory left AFTER R's own resident footprint, not the whole allowance.
+  ladder <- tryCatch(
+    derive_ladder(
+      usable_bytes = usable_bytes(probe),
+      bytes_per_pixel = model\$bytes_per_pixel\$slope,
+      source_pixels = source_px,
+      memory_intercept_bytes = max(model\$bytes_per_pixel\$intercept, 0),
+      seconds_per_pixel = model\$seconds_total\$slope,
+      seconds_intercept = model\$seconds_total\$intercept
+    ),
+    error = function(e) {
+      cat('\n  ladder       : REFUSED —', conditionMessage(e), '\n')
+      NULL
+    }
+  )
 
   out <- list(
     host = list(arch = Sys.info()[['machine']], emulated = $EMULATED_R,
@@ -160,12 +175,17 @@ docker run --rm -v "$WORK:/work" -v "$PWD/scripts/r:/r:ro" --entrypoint Rscript 
   cat('  seconds/pixel :', signif(model\$seconds_total\$slope, 4),
       ' (residual', signif(model\$seconds_total\$residual_pct, 3), '%)\n')
   cat('  runs fitted   :', model\$runs_fitted, '  failed:', model\$runs_failed, '\n')
-  cat('  bound by      :', ladder\$bound_by, '\n\n')
-  cat('  level        max_edge     est. seconds\n')
-  for (nm in names(ladder\$levels)) {
-    lv <- ladder\$levels[[nm]]
-    cat(sprintf('  %-12s %8d %16.1f\n', nm, lv\$max_edge,
-                model\$seconds_total\$intercept + model\$seconds_total\$slope * lv\$pixels))
+  if (!is.null(ladder)) {
+    cat('  bound by      :', ladder\$bound_by, '\n')
+    cat('  shading budget:', signif(ladder\$budget\$shading_bytes / 1e6, 4), 'MB of',
+        signif(ladder\$budget\$usable_bytes / 1e6, 4), 'MB usable',
+        '(intercept', signif(ladder\$budget\$memory_intercept_bytes / 1e6, 4), 'MB)\n\n')
+    cat('  level        max_edge     est. seconds\n')
+    for (nm in names(ladder\$levels)) {
+      lv <- ladder\$levels[[nm]]
+      cat(sprintf('  %-12s %8d %16.1f%s\n', nm, lv\$max_edge, lv\$estimated_seconds,
+                  if (nm == ladder\$default_level) '   (default)' else ''))
+    }
   }
 "
 
