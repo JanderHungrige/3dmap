@@ -24,8 +24,14 @@ import { defaultLevelName } from './reliefLevels';
 import type { FilteredTerrain } from './useFilteredTerrain';
 import type { BoundingBox } from './tileUtils';
 
-/** Bumped when the shading changes; the service folds it into the cache key. */
-export const RELIEF_RENDER_VERSION = 'relief-1';
+/**
+ * Bumped when the shading changes; the service folds it into the cache key.
+ *
+ * `relief-2`: the saved png is flipped back to row 0 = north (doc 34). Every entry
+ * cached under `relief-1` holds an upside-down image, so the bump is what stops one
+ * being served as a hit.
+ */
+export const RELIEF_RENDER_VERSION = 'relief-2';
 
 export type ToTexture = (blob: Blob) => Promise<THREE.Texture>;
 

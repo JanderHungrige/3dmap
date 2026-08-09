@@ -114,7 +114,7 @@ render_relief <- function(mat, meta, params = relief_params(), out_path, on_stag
     ))
   }
 
-  timed("save", save_png(shaded, out_path))
+  timed("save", save_png(to_image_orientation(shaded), out_path))
 
   timings$total <- proc.time()[["elapsed"]] - started
 

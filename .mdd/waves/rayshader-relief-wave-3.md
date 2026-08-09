@@ -121,7 +121,7 @@ predicted from handing the service the app's own array instead of letting it fet
 | 2 | relief-texture-mode | [31](../docs/31-relief-texture-mode.md) | complete | — |
 | 3 | relief-quality-control | [32](../docs/32-relief-quality-control.md) | complete | — |
 | 4 | relief-texture-pipeline | [33](../docs/33-relief-texture-pipeline.md) | complete | heightmap-export, relief-texture-mode, relief-quality-control |
-| 5 | relief-alignment-proof | — | planned | relief-texture-pipeline |
+| 5 | relief-alignment-proof | [34](../docs/34-relief-alignment-proof.md) | complete | relief-texture-pipeline |
 
 ### 1. heightmap-export
 The app finally writes the format Wave 1 defined.
