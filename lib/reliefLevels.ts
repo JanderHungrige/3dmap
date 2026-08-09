@@ -19,7 +19,22 @@ import type { ReliefCapabilities, ReliefJob } from './reliefClient';
  * serialiser, not a contract. Sorting a cost menu by whatever order the wire happened to
  * use is a bug waiting for an R library upgrade.
  */
-export const LADDER_ORDER = ['low', 'mid', 'high', 'very high', 'crazy'] as const;
+export const LADDER_ORDER = ['low', 'mid', 'high', 'very_high', 'crazy'] as const;
+
+/**
+ * Display names. The wire keys come from `LADDER_FRACTIONS` in
+ * `scripts/r/fit_cost_model.R:74`, which uses R's naming — `very_high`, not "very high".
+ * Guessing that from the initiative's prose is exactly the mistake this map exists to
+ * stop repeating: an unrecognised key is appended after `crazy`, so a wrong spelling
+ * silently sorts the most expensive level into the middle of the menu.
+ */
+const LEVEL_LABELS: Record<string, string> = {
+  low: 'low',
+  mid: 'mid',
+  high: 'high',
+  very_high: 'very high',
+  crazy: 'crazy',
+};
 
 export interface ReliefLevelOption {
   name: string;
@@ -62,7 +77,7 @@ export function levelOptions(caps: ReliefCapabilities): ReliefLevelOption[] {
 
     return {
       name,
-      label: `${name} — ${level.max_edge} px, ${estimate}`,
+      label: `${LEVEL_LABELS[name] ?? name} — ${level.max_edge} px, ${estimate}`,
       maxEdge: level.max_edge,
       pixels: level.pixels,
       estimatedSeconds: level.estimated_seconds,

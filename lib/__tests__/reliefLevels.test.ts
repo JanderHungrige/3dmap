@@ -4,6 +4,8 @@
  * rounds a null estimate to "0 s" is worse than one with no numbers at all.
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   LADDER_ORDER,
   levelOptions,
@@ -23,7 +25,7 @@ function caps(over: Partial<ReliefCapabilities> = {}): ReliefCapabilities {
       low: { max_edge: 307, pixels: 94249, estimated_seconds: 1.7 },
       mid: { max_edge: 614, pixels: 376996, estimated_seconds: 6.7 },
       high: { max_edge: 1024, pixels: 1048576, estimated_seconds: 18.7 },
-      'very high': { max_edge: 1536, pixels: 2359296, estimated_seconds: 42.1 },
+      very_high: { max_edge: 1536, pixels: 2359296, estimated_seconds: 42.1 },
       crazy: { max_edge: 2048, pixels: 4194304, estimated_seconds: 74.8 },
     },
     constants: { bytes_per_pixel: 720, seconds_per_pixel: 1.784e-5, seconds_intercept: 0.4 },
@@ -31,6 +33,21 @@ function caps(over: Partial<ReliefCapabilities> = {}): ReliefCapabilities {
     ...over,
   };
 }
+
+describe('LADDER_ORDER', () => {
+  it('spells every level exactly as the R source names it', () => {
+    // Found the hard way: the wire key is `very_high`, and an invented fixture spelled it
+    // "very high". An unrecognised key is appended after `crazy`, so the wrong spelling
+    // silently sorted the most expensive level into the middle of a cost menu. Reading
+    // the R file is the only version of this test that cannot drift.
+    const r = readFileSync(path.resolve(__dirname, '../../scripts/r/fit_cost_model.R'), 'utf8');
+    const line = r.match(/LADDER_FRACTIONS\s*<-\s*c\(([^)]*)\)/)?.[1];
+    expect(line, 'LADDER_FRACTIONS not found in fit_cost_model.R').toBeDefined();
+
+    const names = [...line!.matchAll(/(\w+)\s*=/g)].map((m) => m[1]);
+    expect(names).toEqual([...LADDER_ORDER]);
+  });
+});
 
 describe('levelOptions', () => {
   it('orders cheapest to most expensive regardless of key order on the wire', () => {
@@ -40,7 +57,7 @@ describe('levelOptions', () => {
       low: scrambled.levels.low,
       high: scrambled.levels.high,
       mid: scrambled.levels.mid,
-      'very high': scrambled.levels['very high'],
+      very_high: scrambled.levels.very_high,
     } as ReliefCapabilities['levels'];
 
     expect(levelOptions(scrambled).map((o) => o.name)).toEqual([...LADDER_ORDER]);

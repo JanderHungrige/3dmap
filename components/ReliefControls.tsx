@@ -63,21 +63,24 @@ export function ReliefControls({
     : capabilities
       ? formatJobStatus(job) || 'ready'
       : 'reading renderer capabilities…';
+  const limit = capabilities ? describeBoundBy(capabilities) : '—';
 
-  useControls(
+  const [values, set] = useControls(
     () => ({
-      'Rayshader Relief': folder(
+      [FOLDER]: folder(
         {
+          // Deliberately no `onChange`: leva treats a control that declares one as
+          // transient, excluding it from both the returned values and `set`. Without
+          // `set`, the empty seed value leva stores before capabilities arrive can never
+          // be corrected — and leva fires onChange on initialisation, so that empty
+          // value was also being written back over the hook's chosen level, leaving
+          // every Render press a silent no-op against `levels['']`.
           Quality: {
             value: level || (capabilities ? defaultLevelName(capabilities) : ''),
             options: optionMap,
             disabled: options.length === 0 || isRendering,
-            onChange: (value: string) => levelRef.current(value),
           },
-          Limit: {
-            value: capabilities ? describeBoundBy(capabilities) : '—',
-            editable: false,
-          },
+          Limit: { value: limit, editable: false },
           Status: { value: status, editable: false },
           Render: button(() => renderRef.current(), {
             disabled: options.length === 0 || isRendering,
@@ -87,12 +90,36 @@ export function ReliefControls({
         { collapsed: false }
       ),
     }),
-    // Rebuild when the offered ladder, the run state, or the displayed status changes.
-    [optionMapKey(optionMap), isRendering, status, level]
+    // Only the schema-shaping inputs. Text values are pushed below, because leva keys
+    // its store by control path and keeps the existing value when a schema is rebuilt —
+    // rebuilding alone would leave Status frozen on its first string, which is the whole
+    // point of having a Status.
+    [optionMapKey(optionMap), isRendering]
   );
+
+  // The hook owns these values; leva's store only mirrors them. `value:` in the schema
+  // is a seed that leva keeps across rebuilds, so anything that changes after the first
+  // render has to be pushed.
+  useEffect(() => {
+    set({ Status: status, Limit: limit });
+  }, [set, status, limit]);
+
+  // The hook stays authoritative: push its level down, and lift the user's choice up.
+  // Both directions settle immediately — writing a value equal to the current one is a
+  // no-op on each side.
+  useEffect(() => {
+    if (level && values.Quality !== level) set({ Quality: level });
+  }, [set, level, values.Quality]);
+
+  useEffect(() => {
+    const chosen = values.Quality;
+    if (chosen && chosen !== level) levelRef.current(chosen);
+  }, [values.Quality, level]);
 
   return null;
 }
+
+const FOLDER = 'Rayshader Relief';
 
 /** A stable primitive for the deps array — the object identity changes every render. */
 function optionMapKey(optionMap: Record<string, string>): string {

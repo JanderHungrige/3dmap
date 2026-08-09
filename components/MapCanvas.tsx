@@ -27,6 +27,8 @@ interface MapCanvasProps {
   reliefTexture?: THREE.Texture | null;
   /** This renderer's WebGL texture ceiling, for the quality ladder (doc 32). */
   onMaxTextureSize?: (limit: number) => void;
+  /** The filtered heightmap, lifted so the relief pipeline can send it (doc 33). */
+  onTerrainReady?: (terrain: FilteredTerrain | null) => void;
   onUseRealScaleChange: (value: boolean) => void;
   onLoadingChange: (loading: boolean) => void;
   onExportReady: (exports: CanvasExports) => void;
@@ -281,6 +283,7 @@ export default function MapCanvas({
   useRealScale,
   reliefTexture = null,
   onMaxTextureSize,
+  onTerrainReady,
   onUseRealScaleChange,
   onLoadingChange,
   onExportReady,
@@ -301,6 +304,12 @@ export default function MapCanvas({
     filterProgress,
     filterError,
   } = useTerrainData({ bbox, textureType, filterMethod, onLoadingChange });
+
+  // The relief service is handed this exact array (doc 30), so shading and geometry
+  // cannot disagree. It lives here; the pipeline that sends it lives in page.tsx.
+  useEffect(() => {
+    onTerrainReady?.(filteredTerrain);
+  }, [filteredTerrain, onTerrainReady]);
 
   return (
     <div className="w-full h-full relative">

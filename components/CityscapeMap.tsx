@@ -38,6 +38,8 @@ interface CityscapeMapProps {
   reliefTexture?: THREE.Texture | null;
   /** This renderer's WebGL texture ceiling, for the quality ladder (doc 32). */
   onMaxTextureSize?: (limit: number) => void;
+  /** The filtered heightmap, lifted so the relief pipeline can send it (doc 33). */
+  onTerrainReady?: (terrain: FilteredTerrain | null) => void;
   onUseRealScaleChange: () => void;
   onLoadingChange: (loading: boolean) => void;
   onExportReady: (exports: CanvasExports) => void;
@@ -264,6 +266,7 @@ export default function CityscapeMap({
   useRealScale,
   reliefTexture = null,
   onMaxTextureSize,
+  onTerrainReady,
   onUseRealScaleChange,
   onLoadingChange,
   onExportReady,
@@ -302,6 +305,11 @@ export default function CityscapeMap({
     filterProgress,
     filterError,
   } = useTerrainData({ bbox, textureType, filterMethod, onLoadingChange });
+
+  // Same array the mesh is displaced from — see MapCanvas for why it is lifted.
+  useEffect(() => {
+    onTerrainReady?.(filteredTerrain);
+  }, [filteredTerrain, onTerrainReady]);
 
 
   // Fetch building data from Mapbox API

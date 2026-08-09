@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { ExternalLink, Map, Loader2, Eye, EyeOff, Info, Settings } from 'lucide-react';
 import type { TextureType } from '@/lib/useTerrainData';
 import MapCanvas from '@/components/MapCanvas';
@@ -10,6 +10,9 @@ import type { CanvasExports } from '@/components/CanvasControls';
 import { parseBoundingBox, BoundingBox } from '@/lib/tileUtils';
 import { loadLastBoundingBox, saveLastBoundingBox } from '@/lib/lastBoundingBox';
 import { FilterMethod } from '@/lib/terrainFilters';
+import type { FilteredTerrain } from '@/lib/useFilteredTerrain';
+import { useReliefTexture } from '@/lib/useReliefTexture';
+import { ReliefControls } from '@/components/ReliefControls';
 
 export default function Home() {
   const [bboxInput, setBboxInput] = useState('');
@@ -37,6 +40,20 @@ export default function Home() {
   const [mapboxUsername, setMapboxUsername] = useState('');
   const [mapboxConfigError, setMapboxConfigError] = useState<string | null>(null);
   const [exportFunctions, setExportFunctions] = useState<CanvasExports | null>(null);
+
+  // Rayshader relief (doc 33). The heightmap and the GPU's texture ceiling both live
+  // inside the canvas components and are reported upward, the same way exports are.
+  const [filteredTerrain, setFilteredTerrain] = useState<FilteredTerrain | null>(null);
+  const [maxTextureSize, setMaxTextureSize] = useState<number | null>(null);
+  const handleTerrainReady = useCallback((t: FilteredTerrain | null) => setFilteredTerrain(t), []);
+  const handleMaxTextureSize = useCallback((limit: number) => setMaxTextureSize(limit), []);
+
+  const relief = useReliefTexture({
+    terrain: filteredTerrain,
+    bbox,
+    maxTextureSize,
+    enabled: textureType === 'relief',
+  });
 
   // Restore after mount, not in the useState initialiser: localStorage does not exist
   // while Next prerenders this page, and seeding state from it would make the server
@@ -545,6 +562,9 @@ export default function Home() {
           filterMethod={filterMethod}
           useRealScale={useRealScale}
           onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+              reliefTexture={relief.texture}
+              onMaxTextureSize={handleMaxTextureSize}
+              onTerrainReady={handleTerrainReady}
               onLoadingChange={setLoading}
               onExportReady={setExportFunctions}
             />
@@ -558,6 +578,9 @@ export default function Home() {
           filterMethod={filterMethod}
           useRealScale={useRealScale}
           onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+              reliefTexture={relief.texture}
+              onMaxTextureSize={handleMaxTextureSize}
+              onTerrainReady={handleTerrainReady}
               onLoadingChange={setLoading}
               onExportReady={setExportFunctions}
           showBuildings={showBuildings}
@@ -637,6 +660,21 @@ export default function Home() {
           onExportOBJ={exportFunctions.exportOBJ}
           onExportSTL={exportFunctions.exportSTL}
           onExportSVG={exportFunctions.exportSVG}
+        />
+      )}
+
+      {/* Mounted only while relief is the selected texture — a quality menu for a
+          texture nobody chose is noise (doc 19). Leva merges it into the same panel. */}
+      {showUI && bbox && exportFunctions && textureType === 'relief' && (
+        <ReliefControls
+          capabilities={relief.capabilities}
+          capabilitiesError={relief.capabilitiesError ?? relief.error}
+          job={relief.job}
+          isRendering={relief.isRendering}
+          level={relief.level}
+          onLevelChange={relief.setLevel}
+          onRender={relief.render}
+          onCancel={relief.cancel}
         />
       )}
     </main>

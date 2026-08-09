@@ -120,7 +120,7 @@ predicted from handing the service the app's own array instead of letting it fet
 | 1 | heightmap-export | [30](../docs/30-heightmap-export.md) | complete | — |
 | 2 | relief-texture-mode | [31](../docs/31-relief-texture-mode.md) | complete | — |
 | 3 | relief-quality-control | [32](../docs/32-relief-quality-control.md) | complete | — |
-| 4 | relief-texture-pipeline | — | planned | heightmap-export, relief-texture-mode, relief-quality-control |
+| 4 | relief-texture-pipeline | [33](../docs/33-relief-texture-pipeline.md) | complete | heightmap-export, relief-texture-mode, relief-quality-control |
 | 5 | relief-alignment-proof | — | planned | relief-texture-pipeline |
 
 ### 1. heightmap-export
