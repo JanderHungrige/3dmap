@@ -3,11 +3,11 @@ id: rayshader-relief-wave-3
 title: "Wave 3: Relief on the mesh — the texture, the control, and the alignment proof"
 initiative: rayshader-relief
 initiative_version: 8
-status: planned
+status: in_progress
 depends_on: rayshader-relief-wave-2
 demo_state: "Choosing \"Rayshader Relief\" and a quality level renders the shaded terrain from the app's own filtered heightmap, paints it on the mesh in provably correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout — including while a render is running."
 created: 2026-08-08
-hash: 82bf4ae9
+hash: 75ad5f03
 ---
 
 # Wave 3: Relief on the mesh — the texture, the control, and the alignment proof
@@ -250,6 +250,49 @@ UV mapping fails loudly instead of shipping a mirrored map quietly.
 **Not in this wave:** no `deploy/compose.app.yml` renderer service, no `--memory` /
 `--cpus` limits, no cron rollout, no removal of the 2D poster button or the
 `viewMode === 'rayshader'` branch, no satellite overlay control. All Wave 4.
+
+## Where this stands (2026-08-09)
+
+**All five features are built, documented and tested — the wave is deliberately not
+closed.** Every clause of the demo-state is demonstrable locally against the real renderer
+container, but nothing here has run on dev or prod, and a wave does not close on a
+localhost demo. That is not a gap in the work: `deploy/compose.app.yml` has no `renderer`
+service, so `/api/relief/*` returns **503** in both deployed environments. Wiring it is
+**Wave 4's** job, which makes dev/prod verification a Wave 4 precondition. Wave 2 is open
+for exactly the same reason.
+
+### The alignment proof paid for itself
+
+The wave predicted its own most likely failure and then found it: **the relief was upside
+down.** `save_png` wrote north at the bottom, so a north-west plateau came back in the
+south-west — east-west correct, north-south mirrored, and entirely plausible. Every other
+test passed while it was wrong. Fixed in R (`to_image_orientation`), with
+`RELIEF_RENDER_VERSION` bumped to `relief-2` so cached upside-down images cannot be served
+as hits. Doc 34 has the detail, including the wrong turn along the way.
+
+### Three more bugs only the live run could find
+
+| Bug | Why unit tests missed it |
+|-----|--------------------------|
+| The wire key is `very_high`, not `"very high"` | The fixture was invented rather than read from `fit_cost_model.R`, so the real key fell through the unrecognised-level path and sorted `crazy` into the middle of the cost menu. Now guarded by a test that parses the R source. |
+| leva keeps stored values across schema rebuilds | `Status` and `Limit` were frozen on their first strings — the render stage would never have been visible, which is most of the point. |
+| leva fires `onChange` during initialisation | The empty seed value was written back over the hook's level, leaving every Render press a silent no-op against `levels['']`. |
+
+### Measured
+
+235 tests passing (172 before the wave), typecheck clean, 35 docs and no `connections.md`
+warnings.
+
+### Two open research items closed with data
+
+- **Is one `metersPerPixel` scalar honest?** Yes. Measured across a 1° bbox the
+  centre-latitude value sits within **0.94 %** of either edge, and within **0.09 %** for a
+  0.1° city bbox — a sub-1 % change in shadow length. Recorded in doc 30's data-flow doc.
+- **Does `save_png` return row 0 = north?** **No** — that was the bug. It does now.
+
+Still open for Wave 4: the client-side memory ceiling at `crazy`, and which side
+downsamples when the filtered grid exceeds the requested `max_edge` (the answer has to be
+deterministic or the cache never hits).
 
 ## Open Research
 
