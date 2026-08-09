@@ -56,6 +56,20 @@ echo <YOUR_GHCR_PAT> | docker login ghcr.io -u JanderHungrige --password-stdin
 (If the host is already logged in to GHCR for BattleFuel/funding-tender-tracker, this is
 already done — the login is host-wide, not per-repo.)
 
+## 2b. One-time: create the shared relief network
+
+```bash
+docker network create relief-net
+```
+
+The rayshader renderer (doc 35) runs **once** for the whole box, inside the **prod** stack,
+and the dev app reaches it across compose projects over this network. Two renderers at
+~1.5 GB would not fit alongside BattleFuel, Förderung and `3dmap-server`.
+
+It is declared `external: true` in `compose.app.yml`, so if you skip this step the stack
+refuses to start with a clear message rather than quietly creating a per-project network
+that dev could never reach the renderer on. Creating it twice is harmless.
+
 ## 3. Create the env-files (real values, gitignored)
 
 ```bash

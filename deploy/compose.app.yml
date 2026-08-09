@@ -24,3 +24,82 @@ services:
       NEXT_PUBLIC_MAPBOX_TOKEN: ${NEXT_PUBLIC_MAPBOX_TOKEN:-}
       MAPBOX_SECRET_TOKEN: ${MAPBOX_SECRET_TOKEN:-}
       MAPBOX_USERNAME: ${MAPBOX_USERNAME:-}
+      # REQUIRED once this service is on two networks, and the reason is not obvious.
+      # Next.js standalone binds to $HOSTNAME, which Docker sets to the container id.
+      # With one network that id resolves to the only container IP and everything works.
+      # With two, it resolves to whichever interface Docker happens to answer with — and
+      # the published port always forwards to the *default* network address. Running both
+      # stacks proved it is not even consistent between them: prod bound its default
+      # network and answered, dev bound relief-net and its published port was dead.
+      # Binding 0.0.0.0 removes the coin flip.
+      HOSTNAME: 0.0.0.0
+    # Both environments' apps join relief-net so `http://renderer:8000` — the default in
+    # lib/reliefProxy.ts — resolves from either one. RELIEF_SERVICE_URL is deliberately
+    # not set anywhere: a literal here would be a second place to be wrong.
+    networks:
+      - default
+      - relief-net
+    # No `depends_on: renderer`. It would be wrong twice over: the dev stack has no
+    # renderer at all (see the profile below), and a depends_on pointing at an inactive
+    # profiled service behaves differently across compose versions. It is also
+    # unnecessary — an unreachable renderer is a designed, typed outcome
+    # (`renderer_unreachable`, doc 29) that the UI reports as a sentence, so the app
+    # tolerates one that is absent, starting or restarting.
+
+  # The rayshader sidecar (doc 35). ONE instance for the whole box, owned by the prod
+  # stack and reached by dev over relief-net.
+  #
+  # Why not one per environment, like `app`: two containers at ~1.5 GB on a 4 GB box
+  # already shared with BattleFuel, Förderung and 3dmap-server does not fit, and that box
+  # has an OOM kill in dmesg from 2026-08-04. The accepted cost is that the concurrency-1
+  # queue (doc 28) now spans both environments — a dev render makes a prod user wait,
+  # visibly, since the UI reports `queued`.
+  renderer:
+    # Instantiated only where COMPOSE_PROFILES=renderer, which is .env.prod and nowhere
+    # else. One definition, no forked compose file, and the dev invocation of
+    # auto-deploy.sh never sees this service.
+    profiles: ["renderer"]
+    image: ${REGISTRY:-ghcr.io}/${OWNER:-janderhungrige}/${RENDERER_IMAGE:-3dmap-renderer}:${RENDERER_TAG:-main}
+    restart: unless-stopped
+    # NO ports:, deliberately — the same rule as the local compose file. The renderer is
+    # reachable on relief-net and from nowhere else; it takes no Mapbox token and makes no
+    # outbound request. scripts/r/tests/deploy_compose_check.sh asserts this rather than
+    # leaving it to a reviewer's memory.
+    environment:
+      # The image already sets RGL_USE_NULL, RELIEF_PORT, RELIEF_CACHE_DIR and
+      # RELIEF_WORK_DIR (Dockerfile.renderer). Only the deployment-specific knobs go here.
+      RELIEF_MAX_CORES: "1"
+      RELIEF_MAX_QUEUE: ${RELIEF_MAX_QUEUE:-4}
+      RELIEF_CACHE_MAX_BYTES: ${RELIEF_CACHE_MAX_BYTES:-2000000000}
+    volumes:
+      # Named, so rolling a new image does not cost a cold cache — the whole point of the
+      # LRU is that the second identical request is free (doc 26).
+      - relief-cache:/cache
+    # BYTES, not "1500m". An interpolated mem_limit is cast to an integer, so a unit
+    # suffix fails with `strconv.ParseInt` — only a *literal* mem_limit accepts "1500m".
+    #
+    # This started life as a required variable (`:?`) so that an unmeasured cap could not
+    # be adopted silently. That does not work: compose interpolates the whole file before
+    # profiles filter it, so a required variable here makes the *dev* stack — which has no
+    # renderer at all — refuse to render. A default is also the safer failure anyway: the
+    # dangerous outcome is an *uncapped* renderer, not a provisional cap.
+    #
+    # 1610612736 = 1.5 GiB, provisional. The cap is what the quality ladder is derived
+    # from (doc 22 reads the cgroup limit), so it decides the maximum resolution users are
+    # offered. Doc 38 measures the real number on the box; deploy_compose_check.sh asserts
+    # the prod env-file sets it explicitly rather than leaning on this default.
+    mem_limit: ${RELIEF_MEM_LIMIT:-1610612736}
+    cpus: ${RELIEF_CPUS:-1.0}
+    networks:
+      - default
+      - relief-net
+
+# Created once on the host: `docker network create relief-net`. Declared external so
+# compose fails loudly if that step was skipped, rather than quietly inventing a
+# per-project network that dev could not reach the renderer on.
+networks:
+  relief-net:
+    external: true
+
+volumes:
+  relief-cache:

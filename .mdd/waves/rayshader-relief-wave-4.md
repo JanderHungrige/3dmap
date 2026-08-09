@@ -107,7 +107,7 @@ Route, script, button, branch, and the docs that still describe them. See featur
 ## Features
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
-| 1 | relief-deploy-stack | — | planned | — |
+| 1 | relief-deploy-stack | [35](../docs/35-relief-deploy-stack.md) | complete | — |
 | 2 | relief-resource-limits | — | planned | relief-deploy-stack |
 | 3 | relief-rollout | — | planned | relief-deploy-stack |
 | 4 | retire-poster-view | — | planned | — |
