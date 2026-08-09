@@ -3,11 +3,11 @@ id: rayshader-relief-wave-4
 title: "Wave 4: Deployed — the renderer on the box, and the old path retired"
 initiative: rayshader-relief
 initiative_version: 9
-status: planned
+status: in_progress
 depends_on: rayshader-relief-wave-3
 demo_state: "Both containers roll out to dev and prod unattended through the existing cron, a single prod-hosted renderer serves both environments over a shared internal network with no published port, a 'crazy' render is proven not to disturb the neighbouring stacks on the 4 GB box, and the 2D poster path is gone."
 created: 2026-08-09
-hash: c76f8d52
+hash: a6af5833
 ---
 
 # Wave 4: Deployed — the renderer on the box, and the old path retired
@@ -202,6 +202,56 @@ screenshot of a better scene.
 **Not in this wave:** the satellite overlay control (`add_overlay(…, alphalayer=…)`),
 deferred again — this wave is already infrastructure-heavy and the overlay is one
 `relief_params` field whenever someone wants it.
+
+## Where this stands (2026-08-09)
+
+**Three of four features complete; the wave is open, and honestly so.**
+
+| # | Feature | State |
+|---|---------|-------|
+| 1 | relief-deploy-stack | complete — doc 35 |
+| 4 | retire-poster-view | complete — doc 36 |
+| 3 | relief-rollout | complete — doc 37 |
+| 2 | relief-resource-limits | **blocked** — doc 38 |
+
+Two things stop this closing, and neither is code:
+
+**Feature 2 needs the host.** Its whole content is measurement — free memory with all five
+stacks up, peak RSS of the pair at `crazy`, the neighbours during that render. The session
+that built it had no SSH access to `159.195.148.193`.
+`scripts/measure-relief-limits.sh` produces every number and was validated as far as it
+can be locally; doc 38's Measurements table is deliberately **empty** rather than filled
+with plausible figures. Prod would run the provisional 1.5 GiB cap until it is taken —
+*a* cap, so not the dangerous uncapped case, but not *the* cap.
+
+**The demo-state needs a deploy**, which is the user's call and was not given.
+
+### What was proven locally
+
+Both compose projects were brought up for real, with the GHCR references retagged onto
+local images: exactly one renderer, `docker port` empty, and `/capabilities` answering
+through **prod:3106 and dev:3105** — the second crossing compose projects over
+`relief-net` with nothing published. The response reported `source: cgroup-v2` with
+`limit_bytes` equal to the `mem_limit`, confirming the cap really is the ladder's input.
+
+That run found a bug that would have broken the deployed dev environment: **adding a
+second network broke the app's published port.** Next.js standalone binds `$HOSTNAME`, and
+with two networks that resolves to an arbitrary interface while the published port always
+forwards to the default one. Prod happened to bind correctly and dev did not — a dead
+environment with a normal-looking startup log. Fixed with `HOSTNAME: 0.0.0.0`.
+
+It also killed a design idea: `mem_limit` **cannot** be a required compose variable.
+Compose interpolates the whole file before profiles filter it, so `${RELIEF_MEM_LIMIT:?}`
+made the *dev* stack — which has no renderer at all — refuse to render.
+
+### What is left, in order
+
+1. Run `scripts/measure-relief-limits.sh` on the host; fill doc 38's table; set
+   `RELIEF_MEM_LIMIT` in `deploy/.env.prod`.
+2. `docker network create relief-net` (one-time, `SERVER-SETUP.md` §2b).
+3. Merge W1–W4 to `dev-deployment`, verify relief end to end on **dev:3005**.
+4. Merge to `main`, verify on **prod:3006**.
+5. Close waves 2, 3 and 4 together.
 
 ## Open Research
 

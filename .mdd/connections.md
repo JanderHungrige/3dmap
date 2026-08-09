@@ -1,8 +1,8 @@
 ---
 generated: 2026-08-09
-doc_count: 35
-connection_count: 49
-overlap_count: 20
+doc_count: 39
+connection_count: 58
+overlap_count: 26
 ---
 
 # Path Tree
@@ -11,6 +11,10 @@ overlap_count: 20
   ├── 13-building-geometry-builder  complete
   ├── 14-merged-buildings-mesh  complete
   └── 15-building-lifecycle-and-disposal  complete
+- Deploy/Relief
+  ├── 35-relief-deploy-stack  complete
+  ├── 37-relief-rollout  complete
+  └── 38-relief-resource-limits  in_progress
 - Display/Controls
   └── 19-controls-panel-ux  complete
 - Display/Modes
@@ -19,7 +23,8 @@ overlap_count: 20
 - Display/Relief
   ├── 32-relief-quality-control  complete
   ├── 33-relief-texture-pipeline  complete
-  └── 34-relief-alignment-proof  complete
+  ├── 34-relief-alignment-proof  complete
+  └── 36-retire-poster-view  complete
 - Export/Printable
   ├── 17-printable-solid-builder  complete
   └── 18-printable-export-wiring  complete
@@ -93,6 +98,10 @@ graph TD
   D32["32-relief-quality-control"]:::complete
   D33["33-relief-texture-pipeline"]:::complete
   D34["34-relief-alignment-proof"]:::complete
+  D35["35-relief-deploy-stack"]:::complete
+  D36["36-retire-poster-view"]:::complete
+  D37["37-relief-rollout"]:::complete
+  D38["38-relief-resource-limits"]:::in_progress
   D01 --> D02
   D02 --> D03
   D01 --> D04
@@ -142,6 +151,15 @@ graph TD
   D33 --> D34
   D30 --> D34
   D21 --> D34
+  D06 --> D35
+  D23 --> D35
+  D29 --> D35
+  D33 --> D36
+  D35 --> D37
+  D07 --> D37
+  D35 --> D38
+  D22 --> D38
+  D24 --> D38
   classDef complete fill:#00e5cc,color:#000
   classDef in_progress fill:#ffaa00,color:#000
   classDef draft fill:#888,color:#fff
@@ -153,12 +171,18 @@ graph TD
 - `.github/workflows/deploy.yml` — 05-build-and-push-workflow, 06-deploy-compose-envfiles
 - `Dockerfile` — 02-dockerfile, 06-deploy-compose-envfiles
 - `Dockerfile.renderer` — 23-render-container, 27-relief-service-api
-- `app/page.tsx` — 01-standalone-build-health, 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux, 33-relief-texture-pipeline
+- `app/page.tsx` — 01-standalone-build-health, 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux, 33-relief-texture-pipeline, 36-retire-poster-view
 - `components/Buildings.tsx` — 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal, 16-no-texture-mode
 - `components/CanvasControls.tsx` — 01-standalone-build-health, 12-renderer-runtime-tuning, 18-printable-export-wiring
 - `components/CityscapeMap.tsx` — 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 12-renderer-runtime-tuning, 14-merged-buildings-mesh, 16-no-texture-mode, 18-printable-export-wiring, 30-heightmap-export, 31-relief-texture-mode, 33-relief-texture-pipeline
 - `components/ControlsPanel.tsx` — 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux, 31-relief-texture-mode, 32-relief-quality-control
 - `components/MapCanvas.tsx` — 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 12-renderer-runtime-tuning, 16-no-texture-mode, 18-printable-export-wiring, 30-heightmap-export, 31-relief-texture-mode, 33-relief-texture-pipeline
+- `deploy/.env.dev.example` — 06-deploy-compose-envfiles, 35-relief-deploy-stack
+- `deploy/.env.prod.example` — 06-deploy-compose-envfiles, 35-relief-deploy-stack, 38-relief-resource-limits
+- `deploy/SERVER-SETUP.md` — 08-npm-proxy-hosts, 35-relief-deploy-stack, 37-relief-rollout
+- `deploy/auto-deploy.sh` — 07-auto-deploy-cron, 37-relief-rollout
+- `deploy/compose.app.yml` — 06-deploy-compose-envfiles, 35-relief-deploy-stack
+- `deploy/crontab.example` — 07-auto-deploy-cron, 37-relief-rollout
 - `docker-compose.yml` — 03-local-compose, 29-app-relief-client
 - `lib/buildingGeometry.ts` — 13-building-geometry-builder, 15-building-lifecycle-and-disposal, 17-printable-solid-builder, 18-printable-export-wiring
 - `lib/terrainFilters.ts` — 09-fast-hampel-filter, 11-terrain-filter-worker
