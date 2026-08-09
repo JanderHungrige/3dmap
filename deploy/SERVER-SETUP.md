@@ -106,16 +106,20 @@ curl -s http://localhost:3005/api/health   # -> {"status":"ok"}
 
 ## 5. Install the auto-deploy cron
 
-Append the two lines from `deploy/crontab.example` to your host crontab:
+The cron runs under **root's** crontab — the deploy user is not in the `docker` group,
+matching the sibling apps — with a `sleep 45` offset so 3dmap2's pulls do not collide with
+the other projects' ticks at `:00` and `:30`:
 
 ```bash
-crontab -e
-# add:
-# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1
-# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1
+sudo touch /var/log/3dmap2-deploy.log && sudo chown "$USER" /var/log/3dmap2-deploy.log
+( sudo crontab -l 2>/dev/null | grep -v 3dmap2; \
+  echo '* * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1'; \
+  echo '* * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1' \
+) | sudo crontab -
 ```
 
-Make sure the log is writable (once): `sudo touch /var/log/3dmap2-deploy.log && sudo chown "$USER" /var/log/3dmap2-deploy.log`.
+Each tick rolls whatever the environment's active profiles select — `app` for dev, `app`
+**and** `renderer` for prod (doc 37). Two entries, one script, one host-wide lock.
 
 From now on, every push to `main`/`dev-deployment` → CI builds+pushes the image → the
 cron picks it up within a minute and rolls the container. Confirm it's ticking:

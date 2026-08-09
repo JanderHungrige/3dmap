@@ -88,5 +88,28 @@ else
 fi
 
 echo
+echo "auto-deploy rollout (doc 37)"
+
+# Naming a service would pin the script to `app` and put the prod/dev distinction in a
+# second place. Profiles must decide what rolls.
+if grep -qE '^"\$\{COMPOSE\[@\]\}" (pull --quiet|up -d) +[a-z]' deploy/auto-deploy.sh; then
+  echo "  ✖ auto-deploy.sh names a service — profiles must select what rolls, not the script"
+  FAIL=$((FAIL + 1))
+else
+  echo "  ✓ auto-deploy.sh rolls whatever the active profiles select"; PASS=$((PASS + 1))
+fi
+
+# The renderer is the largest image on the box and the most exposed to the pull-vs-prune
+# race that made it unpullable on 2026-08-08.
+contains "auto-deploy.sh still takes the host-wide lock" "/tmp/docker-image-deploy.lock" \
+  "$(cat deploy/auto-deploy.sh)"
+
+if bash -n deploy/auto-deploy.sh 2>/dev/null; then
+  echo "  ✓ auto-deploy.sh parses"; PASS=$((PASS + 1))
+else
+  echo "  ✖ auto-deploy.sh has a syntax error"; FAIL=$((FAIL + 1))
+fi
+
+echo
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -1,6 +1,12 @@
 # 3dmap2 auto-deploy — poll GHCR every minute for both envs and roll new images.
-# Install on the host (159.195.148.193) with:  crontab -e   (paths must be absolute)
-# Assumes the repo is cloned at /opt/3dmap2 — adjust the path if you cloned elsewhere.
 #
-# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1
-# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1
+# Installed in ROOT's crontab (the deploy user is not in the `docker` group, matching the
+# sibling apps), with a `sleep 45` offset so 3dmap2's pulls do not collide with the other
+# projects' ticks at :00 and :30. See deploy/SERVER-SETUP.md section 5 for the one-liner
+# that installs both entries.
+#
+# Each tick rolls whatever the environment's active profiles select: `app` for dev, and
+# `app` + `renderer` for prod (doc 37) — the renderer runs once for the whole box.
+#
+# * * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1
+# * * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1

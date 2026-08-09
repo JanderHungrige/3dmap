@@ -47,10 +47,21 @@ fi
 
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.app.yml)
 
-# Pull the app image; `up -d` recreates the service only if the digest actually changed,
-# so this is a cheap no-op when there's nothing new.
-"${COMPOSE[@]}" pull --quiet app
-"${COMPOSE[@]}" up -d app
+# Pull and roll every service the ACTIVE PROFILES select; `up -d` recreates a service
+# only if its digest actually changed, so this is a cheap no-op when there's nothing new.
+#
+# No service name on purpose. compose acts on the services the active profiles select,
+# which is what makes one script serve both environments:
+#   dev  (COMPOSE_PROFILES unset)      -> app
+#   prod (COMPOSE_PROFILES=renderer)   -> app + renderer   (doc 35)
+# Naming services explicitly would put the prod/dev distinction in a second place, and
+# give it a second place to go stale.
+#
+# The renderer is the largest image on the box and therefore the most exposed to the
+# pull-vs-prune race the lock above exists for — it is the last thing that should run
+# outside it. See the 2026-08-08 incident described there; that was this very image.
+"${COMPOSE[@]}" pull --quiet
+"${COMPOSE[@]}" up -d
 
 # Reclaim space from superseded image layers — belt and braces alongside the shared lock.
 #
