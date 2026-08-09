@@ -7,7 +7,7 @@ status: planned
 depends_on: rayshader-relief-wave-2
 demo_state: "Choosing \"Rayshader Relief\" and a quality level renders the shaded terrain from the app's own filtered heightmap, paints it on the mesh in provably correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout — including while a render is running."
 created: 2026-08-08
-hash: 3fffb28f
+hash: 82bf4ae9
 ---
 
 # Wave 3: Relief on the mesh — the texture, the control, and the alignment proof

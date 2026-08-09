@@ -1,8 +1,8 @@
 ---
-generated: 2026-08-08
-doc_count: 30
-connection_count: 36
-overlap_count: 18
+generated: 2026-08-09
+doc_count: 35
+connection_count: 49
+overlap_count: 20
 ---
 
 # Path Tree
@@ -10,14 +10,19 @@ overlap_count: 18
 - Cityscape/Buildings
   ├── 13-building-geometry-builder  complete
   ├── 14-merged-buildings-mesh  complete
-  ├── 15-building-lifecycle-and-disposal  complete
+  └── 15-building-lifecycle-and-disposal  complete
 - Display/Controls
-  ├── 19-controls-panel-ux  complete
+  └── 19-controls-panel-ux  complete
 - Display/Modes
   ├── 16-no-texture-mode  complete
+  └── 31-relief-texture-mode  complete
+- Display/Relief
+  ├── 32-relief-quality-control  complete
+  ├── 33-relief-texture-pipeline  complete
+  └── 34-relief-alignment-proof  complete
 - Export/Printable
   ├── 17-printable-solid-builder  complete
-  ├── 18-printable-export-wiring  complete
+  └── 18-printable-export-wiring  complete
 - Export/Relief
   ├── 20-heightmap-codec  complete
   ├── 21-relief-render-script  complete
@@ -29,8 +34,9 @@ overlap_count: 18
   ├── 27-relief-service-api  complete
   ├── 28-render-job-queue  complete
   ├── 29-app-relief-client  complete
+  └── 30-heightmap-export  complete
 - Meta/Schema
-  ├── 00-frontmatter-spec  complete
+  └── 00-frontmatter-spec  complete
 - Platform/Deployment
   ├── 01-standalone-build-health  complete
   ├── 02-dockerfile  complete
@@ -39,109 +45,132 @@ overlap_count: 18
   ├── 05-build-and-push-workflow  complete
   ├── 06-deploy-compose-envfiles  complete
   ├── 07-auto-deploy-cron  complete
-  ├── 08-npm-proxy-hosts  complete
+  └── 08-npm-proxy-hosts  complete
 - Terrain/Filtering
   ├── 09-fast-hampel-filter  complete
-  ├── 11-terrain-filter-worker  complete
+  └── 11-terrain-filter-worker  complete
 - Terrain/Pipeline
-  ├── 10-memoized-terrain-pipeline  complete
+  └── 10-memoized-terrain-pipeline  complete
 - Terrain/Rendering
-  ├── 12-renderer-runtime-tuning  complete
+  └── 12-renderer-runtime-tuning  complete
 
-## Dependency Graph (Mermaid)
+# Dependency Graph
+
 ```mermaid
 graph TD
+  D00["00-frontmatter-spec"]:::complete
+  D01["01-standalone-build-health"]:::complete
+  D02["02-dockerfile"]:::complete
+  D03["03-local-compose"]:::complete
+  D04["04-dev-deployment-branch"]:::complete
+  D05["05-build-and-push-workflow"]:::complete
+  D06["06-deploy-compose-envfiles"]:::complete
+  D07["07-auto-deploy-cron"]:::complete
+  D08["08-npm-proxy-hosts"]:::complete
+  D09["09-fast-hampel-filter"]:::complete
+  D10["10-memoized-terrain-pipeline"]:::complete
+  D11["11-terrain-filter-worker"]:::complete
+  D12["12-renderer-runtime-tuning"]:::complete
+  D13["13-building-geometry-builder"]:::complete
+  D14["14-merged-buildings-mesh"]:::complete
+  D15["15-building-lifecycle-and-disposal"]:::complete
+  D16["16-no-texture-mode"]:::complete
+  D17["17-printable-solid-builder"]:::complete
+  D18["18-printable-export-wiring"]:::complete
+  D19["19-controls-panel-ux"]:::complete
+  D20["20-heightmap-codec"]:::complete
+  D21["21-relief-render-script"]:::complete
+  D22["22-memory-probe"]:::complete
+  D23["23-render-container"]:::complete
+  D24["24-cost-calibration"]:::complete
+  D25["25-quality-ladder"]:::complete
+  D26["26-relief-cache"]:::complete
+  D27["27-relief-service-api"]:::complete
+  D28["28-render-job-queue"]:::complete
+  D29["29-app-relief-client"]:::complete
+  D30["30-heightmap-export"]:::complete
+  D31["31-relief-texture-mode"]:::complete
+  D32["32-relief-quality-control"]:::complete
+  D33["33-relief-texture-pipeline"]:::complete
+  D34["34-relief-alignment-proof"]:::complete
+  D01 --> D02
+  D02 --> D03
+  D01 --> D04
+  D02 --> D04
+  D03 --> D04
+  D04 --> D05
+  D02 --> D06
+  D05 --> D06
+  D06 --> D07
+  D07 --> D08
+  D09 --> D10
+  D09 --> D11
+  D10 --> D11
+  D10 --> D12
+  D13 --> D14
+  D14 --> D15
+  D17 --> D18
+  D18 --> D19
+  D20 --> D21
+  D21 --> D23
+  D23 --> D24
+  D22 --> D24
+  D22 --> D25
+  D24 --> D25
+  D20 --> D26
+  D21 --> D26
+  D25 --> D27
+  D26 --> D27
+  D22 --> D27
+  D23 --> D27
+  D27 --> D28
+  D26 --> D28
+  D21 --> D28
+  D27 --> D29
+  D28 --> D29
+  D20 --> D29
+  D20 --> D30
+  D29 --> D30
+  D16 --> D31
+  D25 --> D32
+  D29 --> D32
+  D19 --> D32
+  D30 --> D33
+  D31 --> D33
+  D32 --> D33
+  D29 --> D33
+  D33 --> D34
+  D30 --> D34
+  D21 --> D34
   classDef complete fill:#00e5cc,color:#000
   classDef in_progress fill:#ffaa00,color:#000
   classDef draft fill:#888,color:#fff
   classDef deprecated fill:#555,color:#aaa
-  n_00_frontmatter_spec["00-frontmatter-spec"]:::complete
-  n_01_standalone_build_health["01-standalone-build-health"]:::complete
-  n_02_dockerfile["02-dockerfile"]:::complete
-  n_03_local_compose["03-local-compose"]:::complete
-  n_04_dev_deployment_branch["04-dev-deployment-branch"]:::complete
-  n_05_build_and_push_workflow["05-build-and-push-workflow"]:::complete
-  n_06_deploy_compose_envfiles["06-deploy-compose-envfiles"]:::complete
-  n_07_auto_deploy_cron["07-auto-deploy-cron"]:::complete
-  n_08_npm_proxy_hosts["08-npm-proxy-hosts"]:::complete
-  n_09_fast_hampel_filter["09-fast-hampel-filter"]:::complete
-  n_10_memoized_terrain_pipeline["10-memoized-terrain-pipeline"]:::complete
-  n_11_terrain_filter_worker["11-terrain-filter-worker"]:::complete
-  n_12_renderer_runtime_tuning["12-renderer-runtime-tuning"]:::complete
-  n_13_building_geometry_builder["13-building-geometry-builder"]:::complete
-  n_14_merged_buildings_mesh["14-merged-buildings-mesh"]:::complete
-  n_15_building_lifecycle_and_disposal["15-building-lifecycle-and-disposal"]:::complete
-  n_16_no_texture_mode["16-no-texture-mode"]:::complete
-  n_17_printable_solid_builder["17-printable-solid-builder"]:::complete
-  n_18_printable_export_wiring["18-printable-export-wiring"]:::complete
-  n_19_controls_panel_ux["19-controls-panel-ux"]:::complete
-  n_20_heightmap_codec["20-heightmap-codec"]:::complete
-  n_21_relief_render_script["21-relief-render-script"]:::complete
-  n_22_memory_probe["22-memory-probe"]:::complete
-  n_23_render_container["23-render-container"]:::complete
-  n_24_cost_calibration["24-cost-calibration"]:::complete
-  n_25_quality_ladder["25-quality-ladder"]:::complete
-  n_26_relief_cache["26-relief-cache"]:::complete
-  n_27_relief_service_api["27-relief-service-api"]:::complete
-  n_28_render_job_queue["28-render-job-queue"]:::complete
-  n_29_app_relief_client["29-app-relief-client"]:::complete
-  n_01_standalone_build_health --> n_02_dockerfile
-  n_02_dockerfile --> n_03_local_compose
-  n_01_standalone_build_health --> n_04_dev_deployment_branch
-  n_02_dockerfile --> n_04_dev_deployment_branch
-  n_03_local_compose --> n_04_dev_deployment_branch
-  n_04_dev_deployment_branch --> n_05_build_and_push_workflow
-  n_02_dockerfile --> n_06_deploy_compose_envfiles
-  n_05_build_and_push_workflow --> n_06_deploy_compose_envfiles
-  n_06_deploy_compose_envfiles --> n_07_auto_deploy_cron
-  n_07_auto_deploy_cron --> n_08_npm_proxy_hosts
-  n_09_fast_hampel_filter --> n_10_memoized_terrain_pipeline
-  n_09_fast_hampel_filter --> n_11_terrain_filter_worker
-  n_10_memoized_terrain_pipeline --> n_11_terrain_filter_worker
-  n_10_memoized_terrain_pipeline --> n_12_renderer_runtime_tuning
-  n_13_building_geometry_builder --> n_14_merged_buildings_mesh
-  n_14_merged_buildings_mesh --> n_15_building_lifecycle_and_disposal
-  n_17_printable_solid_builder --> n_18_printable_export_wiring
-  n_18_printable_export_wiring --> n_19_controls_panel_ux
-  n_20_heightmap_codec --> n_21_relief_render_script
-  n_21_relief_render_script --> n_23_render_container
-  n_23_render_container --> n_24_cost_calibration
-  n_22_memory_probe --> n_24_cost_calibration
-  n_22_memory_probe --> n_25_quality_ladder
-  n_24_cost_calibration --> n_25_quality_ladder
-  n_20_heightmap_codec --> n_26_relief_cache
-  n_21_relief_render_script --> n_26_relief_cache
-  n_25_quality_ladder --> n_27_relief_service_api
-  n_26_relief_cache --> n_27_relief_service_api
-  n_22_memory_probe --> n_27_relief_service_api
-  n_23_render_container --> n_27_relief_service_api
-  n_27_relief_service_api --> n_28_render_job_queue
-  n_26_relief_cache --> n_28_render_job_queue
-  n_21_relief_render_script --> n_28_render_job_queue
-  n_27_relief_service_api --> n_29_app_relief_client
-  n_28_render_job_queue --> n_29_app_relief_client
-  n_20_heightmap_codec --> n_29_app_relief_client
 ```
 
-## Source File Overlap
-- `.github/workflows/deploy.yml`: 05-build-and-push-workflow, 06-deploy-compose-envfiles
-- `Dockerfile`: 02-dockerfile, 06-deploy-compose-envfiles
-- `Dockerfile.renderer`: 23-render-container, 27-relief-service-api
-- `app/page.tsx`: 01-standalone-build-health, 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux
-- `components/Buildings.tsx`: 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal, 16-no-texture-mode
-- `components/CanvasControls.tsx`: 01-standalone-build-health, 12-renderer-runtime-tuning, 18-printable-export-wiring
-- `components/CityscapeMap.tsx`: 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 12-renderer-runtime-tuning, 14-merged-buildings-mesh, 16-no-texture-mode, 18-printable-export-wiring
-- `components/ControlsPanel.tsx`: 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux
-- `components/MapCanvas.tsx`: 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 12-renderer-runtime-tuning, 16-no-texture-mode, 18-printable-export-wiring
-- `docker-compose.yml`: 03-local-compose, 29-app-relief-client
-- `lib/buildingGeometry.ts`: 13-building-geometry-builder, 15-building-lifecycle-and-disposal, 17-printable-solid-builder, 18-printable-export-wiring
-- `lib/terrainFilters.ts`: 09-fast-hampel-filter, 11-terrain-filter-worker
-- `lib/useMergedBuildings.ts`: 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal
-- `lib/useTerrainData.ts`: 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 16-no-texture-mode
-- `scripts/calibrate.sh`: 24-cost-calibration, 25-quality-ladder
-- `scripts/r/fit_cost_model.R`: 24-cost-calibration, 25-quality-ladder
-- `scripts/r/relief.R`: 21-relief-render-script, 28-render-job-queue
-- `scripts/r/serve.R`: 27-relief-service-api, 28-render-job-queue
+# Source File Overlap
 
-## Warnings
+- `.github/workflows/deploy.yml` — 05-build-and-push-workflow, 06-deploy-compose-envfiles
+- `Dockerfile` — 02-dockerfile, 06-deploy-compose-envfiles
+- `Dockerfile.renderer` — 23-render-container, 27-relief-service-api
+- `app/page.tsx` — 01-standalone-build-health, 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux, 33-relief-texture-pipeline
+- `components/Buildings.tsx` — 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal, 16-no-texture-mode
+- `components/CanvasControls.tsx` — 01-standalone-build-health, 12-renderer-runtime-tuning, 18-printable-export-wiring
+- `components/CityscapeMap.tsx` — 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 12-renderer-runtime-tuning, 14-merged-buildings-mesh, 16-no-texture-mode, 18-printable-export-wiring, 30-heightmap-export, 31-relief-texture-mode, 33-relief-texture-pipeline
+- `components/ControlsPanel.tsx` — 16-no-texture-mode, 18-printable-export-wiring, 19-controls-panel-ux, 31-relief-texture-mode, 32-relief-quality-control
+- `components/MapCanvas.tsx` — 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 12-renderer-runtime-tuning, 16-no-texture-mode, 18-printable-export-wiring, 30-heightmap-export, 31-relief-texture-mode, 33-relief-texture-pipeline
+- `docker-compose.yml` — 03-local-compose, 29-app-relief-client
+- `lib/buildingGeometry.ts` — 13-building-geometry-builder, 15-building-lifecycle-and-disposal, 17-printable-solid-builder, 18-printable-export-wiring
+- `lib/terrainFilters.ts` — 09-fast-hampel-filter, 11-terrain-filter-worker
+- `lib/useMergedBuildings.ts` — 14-merged-buildings-mesh, 15-building-lifecycle-and-disposal
+- `lib/useReliefTexture.ts` — 33-relief-texture-pipeline, 34-relief-alignment-proof
+- `lib/useTerrainData.ts` — 10-memoized-terrain-pipeline, 11-terrain-filter-worker, 16-no-texture-mode, 31-relief-texture-mode
+- `scripts/calibrate.sh` — 24-cost-calibration, 25-quality-ladder
+- `scripts/r/fit_cost_model.R` — 24-cost-calibration, 25-quality-ladder
+- `scripts/r/heightmap.R` — 20-heightmap-codec, 34-relief-alignment-proof
+- `scripts/r/relief.R` — 21-relief-render-script, 28-render-job-queue, 34-relief-alignment-proof
+- `scripts/r/serve.R` — 27-relief-service-api, 28-render-job-queue
+
+# Warnings
+
 (none)
