@@ -65,15 +65,12 @@ offset — a ~4x disagreement on a high-relief terrain, with buildings floating 
 ground. Harmless today because the branch is unreachable; **must be fixed before any UI
 re-exposes normalized scale.** Found while building the printable solid (doc 17).
 
-### 4. Rayshader render route is dead code — being replaced by the `rayshader-relief` initiative
-`app/api/rayshader-render/route.ts` hardcodes a local-machine R path
-(`/Users/jwh/miniconda3/envs/3dmap/bin/Rscript`) that cannot exist on the server, so the
-route is unreachable in every deployed environment.
+### 4. ~~Rayshader render route is dead code~~ — DONE (2026-08-09)
 
-This is now an initiative rather than a TODO. Wave 1 (complete) built the renderer as a
-separate, network-free container — no GPU and no mesa/OpenGL needed, because the script
-is 2D only. Wave 2 (planned) puts an HTTP service in front of it and **deletes this
-route**. See `.mdd/initiatives/rayshader-relief.md` and `RAYSHADER_SETUP.md`.
+Closed by the `rayshader-relief` initiative. `app/api/rayshader-render/route.ts`,
+`scripts/render_map.R` and the 2D poster UI are deleted (doc 36). Relief is rendered by a
+network-free sidecar container and painted as a texture on the terrain mesh — choose
+**"Rayshader Relief"** in the Texture dropdown, pick a quality level, press Render.
 
 ### 5. Dependency vulnerabilities
 `npm audit` reports 16 vulnerabilities (7 moderate, 8 high, 1 critical) in the existing

@@ -12,8 +12,8 @@ verification gotchas that have cost time repeatedly.
 
 A Next.js 14 / React 18 / TypeScript app rendering 3D terrain maps client-side via
 deck.gl, react-three-fiber, and Mapbox GL. API routes fetch Mapbox Terrain-RGB tiles,
-OSM building data, and (eventually) invoke R/rayshader for high-quality offline
-renders. This is a **different, more advanced project than `3dmap-server`**
+OSM building data, and proxy to an R/rayshader sidecar container that renders shaded
+relief, which the app paints as a texture on the terrain mesh. This is a **different, more advanced project than `3dmap-server`**
 (`/Users/jwh/Code/3DMap`, a Python/FastAPI backend) — that project's work is preserved
 but on hold; this repo (`JanderHungrige/3dmap`) is the one being deployed.
 
@@ -35,11 +35,12 @@ own cgroup limit instead of guessing, and why an unrelated process was OOM-kille
 
 ## Known Issues (pre-existing, not introduced by the deploy work)
 
-- **`app/api/rayshader-render/route.ts` is dead code.** It hardcodes
-  `/Users/jwh/miniconda3/envs/3dmap/bin/Rscript`, a path that exists on one laptop, so it
-  cannot run anywhere else. The real renderer is a separate container
-  (`Dockerfile.renderer`, `scripts/r/`) built in `rayshader-relief` Wave 1 and reached
-  over HTTP in Wave 2, which deletes this route. See `RAYSHADER_SETUP.md`.
+- ~~**`app/api/rayshader-render/route.ts` is dead code.**~~ **Resolved 2026-08-09** (doc
+  36). The route, `scripts/render_map.R` and the 2D poster UI are deleted. Relief is now
+  rendered by the sidecar container (`Dockerfile.renderer`, `scripts/r/`) and painted as a
+  texture on the terrain mesh — pick **"Rayshader Relief"** in the Texture dropdown. The
+  old `RAYSHADER_SETUP.md` was retired with it; deployment lives in
+  `deploy/SERVER-SETUP.md` and the design in `.mdd/docs/23`, `27`, `33` and `35`.
 - **`deploy/SERVER-SETUP.md` still shows the pre-rollout `crontab -e` instructions.**
   `README.md` has the corrected version (root's crontab, `sleep 45` offset).
 

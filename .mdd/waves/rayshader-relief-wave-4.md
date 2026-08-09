@@ -110,7 +110,7 @@ Route, script, button, branch, and the docs that still describe them. See featur
 | 1 | relief-deploy-stack | [35](../docs/35-relief-deploy-stack.md) | complete | — |
 | 2 | relief-resource-limits | — | planned | relief-deploy-stack |
 | 3 | relief-rollout | — | planned | relief-deploy-stack |
-| 4 | retire-poster-view | — | planned | — |
+| 4 | retire-poster-view | [36](../docs/36-retire-poster-view.md) | complete | — |
 
 ### 1. relief-deploy-stack
 The renderer becomes a deployed service, once, without gaining a port.
