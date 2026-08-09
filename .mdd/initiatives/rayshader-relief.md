@@ -2,8 +2,8 @@
 id: rayshader-relief
 title: Rayshader relief — server-side rendering, painted on the live terrain
 status: active
-version: 8
-hash: 0cd33b1e
+version: 9
+hash: 1b9915d7
 created: 2026-08-07
 ---
 
@@ -103,6 +103,14 @@ That is the lever the quality ladder pulls on.
       cannot leave a half-PNG that later reads as a cache hit.
 - [x] **The quality ladder is derived from measured memory at runtime**, not hardcoded —
       see below.
+- [x] **One renderer for both environments, owned by the prod stack** (added 2026-08-09,
+      while planning Wave 4). Deploying it per-environment like the app would put two
+      containers at ~1.5 GB on a 4 GB box already shared with three other stacks. Dev
+      reaches it over a shared external docker network (`relief-net`) rather than a
+      published port, so the no-egress, no-ports property survives. The accepted cost is
+      that concurrency 1 now spans both environments: a dev render makes a prod user wait,
+      visibly (the UI reports `queued`). Sharing the cache is safe — the key covers every
+      pixel-affecting input.
 
 ## Why "shade from the app's heightmap" is the low-risk answer
 
@@ -196,7 +204,7 @@ is an informed choice rather than a dare.
 | Wave 1 | waves/rayshader-relief-wave-1.md | One command builds the render container and turns a supplied heightmap into a rayshader relief PNG with the network switched off — and a calibration sweep reports peak RAM and wall time per stage across matrix sizes, producing the fitted cost constants every later quality decision depends on. | complete |
 | Wave 2 | waves/rayshader-relief-wave-2.md | The app can ask for a render and get one back: `capabilities` reports the memory it measured and the levels it will offer, POST returns a job id, polling reports progress, the PNG arrives, only one render runs at a time, and an identical request is served instantly from cache. | complete |
 | Wave 3 | waves/rayshader-relief-wave-3.md | Choosing "Rayshader Relief" and a quality level (each shown with its resolution and estimated time) and pressing Render paints the shaded terrain — rendered from the app's own filtered heightmap — onto both mesh variants in provably correct orientation and extent, and the scene orbits, zooms and pans smoothly throughout, including while a render is running. | planned |
-| Wave 4 | waves/rayshader-relief-wave-4.md | Both containers deploy to dev and prod unattended through the existing CI and cron, with memory and CPU limits proven to keep a "crazy" render from disturbing the other stacks on the box, and the retired 2D poster path removed. | planned |
+| Wave 4 | waves/rayshader-relief-wave-4.md | Both containers deploy to dev and prod unattended through the existing cron, a single prod-hosted renderer serves both environments over a shared internal network with no published port, memory and CPU limits measured on the box keep a "crazy" render from disturbing the other stacks, and the 2D poster path is removed. | planned |
 
 Wave 1 is the foundation and deliberately front-loads **measurement**: the box is shared
 with BattleFuel, Förderung and `3dmap-server`, its free headroom is not currently known,
