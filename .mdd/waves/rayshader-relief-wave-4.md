@@ -7,7 +7,7 @@ status: in_progress
 depends_on: rayshader-relief-wave-3
 demo_state: "Both containers roll out to dev and prod unattended through the existing cron, a single prod-hosted renderer serves both environments over a shared internal network with no published port, a 'crazy' render is proven not to disturb the neighbouring stacks on the 4 GB box, and the 2D poster path is gone."
 created: 2026-08-09
-hash: f54386b5
+hash: 9b865e46
 ---
 
 # Wave 4: Deployed — the renderer on the box, and the old path retired
@@ -246,6 +246,25 @@ environment with a normal-looking startup log. Fixed with `HOSTNAME: 0.0.0.0`.
 It also killed a design idea: `mem_limit` **cannot** be a required compose variable.
 Compose interpolates the whole file before profiles filter it, so `${RELIEF_MEM_LIMIT:?}`
 made the *dev* stack — which has no renderer at all — refuse to render.
+
+### Found after the fact — two things that change this wave's picture
+
+**1. The auto-deploy cron may not be running.** `/var/log/3dmap2-deploy.log` has nothing
+after 2026-08-08 00:27, yet CI published a new `:dev` image at 09:14 UTC that day. A real
+image change should have logged a `Container ... Recreated` line. Feature 3 *extends* that
+cron — it assumed it works — so **the wave's "unattended" demo-state cannot be claimed
+until this is confirmed** with `sudo crontab -l | grep 3dmap` on the host.
+
+**2. The box's OOM kills are 3dmap2's own fault**, and a 512 MiB `mem_limit` on the `app`
+service is now on this branch (cherry-picked, `1ed0f75`). The dev container peaked at
+**1.12 GiB** against prod's 129 MB, and no container on the box had any limit — so the
+kernel killed box-wide and took a *battlefuel* container with it. Root cause is
+`app/api/fetch-mapbox-buildings/route.ts`: hardcoded `ZOOM = 15`, no tile cap, bbox
+unvalidated from the POST body, `Promise.all` over every tile. A 1° bbox is 12,834
+concurrent fetches, and `calculateZoomLevel(bbox, maxTiles = 16)` already exists in
+`lib/tileUtils.ts` and is never called. There is no `middleware.ts`, so the route is public
+and unauthenticated. The cap contains the blast radius; **the route itself is still
+unfixed** and is tracked separately. See `.mdd/ops/container-mem-limits.md`.
 
 ### What is left, in order
 

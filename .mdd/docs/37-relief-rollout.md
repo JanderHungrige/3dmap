@@ -26,6 +26,13 @@ integration_contracts: []
 satisfies_contracts: []
 security_read_sites: []
 known_issues:
+  - "THE CRON MAY NOT BE RUNNING AT ALL (found 2026-08-10 by the OOM investigation, and
+    corroborated here). /var/log/3dmap2-deploy.log has no entry after 2026-08-08 00:27,
+    yet CI published a new :dev image at 2026-08-08 09:14 UTC after the wave-1 merge —
+    a real change that should have produced a visible `Container ... Recreated` line.
+    This feature EXTENDS the cron; it assumed the cron works. If it does not, wave 4's
+    unattended-rollout demo-state is unmet regardless of anything in this doc. Confirm on
+    the host with `sudo crontab -l | grep 3dmap` before closing the wave."
   - "Not exercised end to end against GHCR: a full local run of auto-deploy.sh needs the
     real registry, so only the service selection (doc 35, with real containers) and the
     script's structure are verified. Watch /var/log/3dmap2-deploy.log for the first ticks
