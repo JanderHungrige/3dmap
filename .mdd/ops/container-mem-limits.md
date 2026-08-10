@@ -211,6 +211,30 @@ Verify by checksum, not by eye — `md5sum` on the host must equal
 `git show 1ed0f75:deploy/compose.app.yml | md5sum`. Back up first
 (`cp deploy/compose.app.yml /tmp/compose.app.yml.bak-before-cap`).
 
+**Step 3b (Prerequisite: the shared network must exist):**
+
+`compose.app.yml` declares `relief-net` as `external: true`, so `up` starts **nothing** if it
+is missing — it fails with:
+```
+network relief-net declared as external, but could not be found
+```
+Hit for real on 2026-08-10: the one-time `docker network create relief-net` from
+`SERVER-SETUP.md` §2b had never been run on this host. Fix (idempotent — harmless once it
+exists):
+```
+Action:  sudo docker network create relief-net
+Verify:  sudo docker network ls | grep -q relief-net
+```
+`docker compose config` does **not** catch this — only `up` does — so
+`deploy_compose_check.sh` cannot protect against it either. Commit `874988a` makes
+`auto-deploy.sh` create the network every tick so a host rebuild cannot lose it, but a host
+still on an earlier commit does not have that line.
+
+**Suspected cause of the stalled deploy:** while the network is missing, every tick fails at
+`up`, containers keep running their old images, and the deploy silently stops advancing —
+which matches 3dmap2 not having rolled since 2026-08-08. Verify by tailing
+`/var/log/3dmap2-deploy.log` for a minute once the cron is reinstated.
+
 **Step 4 (Apply it — dev first). THIS STEP IS MANDATORY AND NEEDS ROOT:**
 
 Editing the compose file changes nothing on its own, and with the 3dmap2 cron down
