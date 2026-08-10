@@ -111,7 +111,7 @@ permanently (group changes do not apply to an already-open session).
 | **Pre-existing OOM kills** (`dmesg`) | **Two**: 2026-08-04 10:04 (~2.67 GB RSS) and 2026-08-07 22:43 (~2.56 GB RSS, newly found). **Both are `next-server`** — a Next.js app container, not this renderer — ballooning ~13× off a ~200 MB baseline. Added to the initiative doc. | 2026-08-09 |
 | **`RELIEF_MEM_LIMIT` chosen** | **`1073741824`** (1 GiB) — down from the provisional `1610612736` (1536 MiB) | 2026-08-09 |
 | `RELIEF_CPUS` chosen | `1.0` (unchanged) | 2026-08-09 |
-| Ladder at 1 GiB | `low` 342 · `mid` 483 · `high` 624 · `very_high` 765 · **`crazy` 883 px**, `bound_by: memory` | measured 2026-08-09 |
+| Ladder at the chosen 1 GiB | `low` 339 · `mid` 479 · `high` 619 · `very_high` 758 · **`crazy` 875 px**, `bound_by: memory` | measured 2026-08-09, through the **deployed** stack |
 | Ladder at the old 1536 MiB, for comparison | `low` 455 · `mid` 643 · `high` 830 · `very_high` 1017 · `crazy` 1174 px | measured 2026-08-09 |
 
 ### How the cap was derived
@@ -126,8 +126,8 @@ At peak that leaves the box ~1 GB still available while a `crazy` render runs
 (1171 MiB of neighbours + 1 GiB of renderer against 3919 MB total). The old 1536 MiB cap
 would have left ~534 MB — thin on a box with **no swap** and two OOM kills in four days.
 
-**The cost is real and worth stating: `crazy` drops from 1174 px to 883 px**, a ~25 %
-reduction in edge length and ~43 % in pixels. That is the product outcome the wave doc
+**The cost is real and worth stating: `crazy` drops from 1174 px to 875 px**, a ~25 %
+reduction in edge length and ~44 % in pixels. That is the product outcome the wave doc
 said to report rather than round away.
 
 ### Why the cap is not blocked on the peak-RSS measurement
@@ -140,6 +140,11 @@ still right — it does not set the ceiling.
 
 So the cap can be set now, and `--render` becomes a confirmation step: run a `crazy`
 render, check the peak stays under 1 GiB and `dmesg` gains no new line.
+
+**Confirmed through the deployed stack (2026-08-09):** both compose projects brought up
+from a clean slate — no `relief-net`, auto-created by `auto-deploy.sh` — with the renderer
+publishing no port, and the dev app reporting `limit_bytes: 1073741824`, `source:
+cgroup-v2` and the ladder above. The cap is live in the topology, not just in a file.
 
 ### Not this renderer's problem, but the box's
 

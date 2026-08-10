@@ -66,9 +66,15 @@ The rayshader renderer (doc 35) runs **once** for the whole box, inside the **pr
 and the dev app reaches it across compose projects over this network. Two renderers at
 ~1.5 GB would not fit alongside BattleFuel, Förderung and `3dmap-server`.
 
-It is declared `external: true` in `compose.app.yml`, so if you skip this step the stack
-refuses to start with a clear message rather than quietly creating a per-project network
-that dev could never reach the renderer on. Creating it twice is harmless.
+`auto-deploy.sh` also creates it on every tick (idempotently), so a host rebuild cannot
+lose it. Running it here just means the first manual `up -d` works before any cron tick
+has happened. Creating it twice is harmless.
+
+It is declared `external: true` in `compose.app.yml` so compose can never invent a
+*project-scoped* substitute — that would give dev its own `renderer` DNS namespace and
+silently break the one-renderer-for-both-environments design. If the network is genuinely
+missing, `up` fails with `network relief-net declared as external, but could not be found`
+and starts nothing. Note `docker compose config` does **not** catch this — only `up` does.
 
 ## 3. Create the env-files (real values, gitignored)
 

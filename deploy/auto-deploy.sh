@@ -47,6 +47,21 @@ fi
 
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.app.yml)
 
+# The shared network the renderer and BOTH apps sit on (doc 35). Idempotent: it errors
+# harmlessly once it exists, which is every tick after the first.
+#
+# compose declares it `external: true` so it can never invent a *project-scoped*
+# substitute — that would give dev its own `renderer` DNS namespace and quietly break the
+# one-renderer-for-both-environments design. External means "someone else creates it";
+# this is that someone. Creating it here rather than only in SERVER-SETUP.md means a host
+# rebuild cannot lose it: without this line a missing network fails every cron tick with
+# `network relief-net declared as external, but could not be found`, containers keep
+# running on their old images, and the deploy silently stops advancing.
+#
+# Note `docker compose config` does NOT catch a missing external network — only `up`
+# does — so deploy_compose_check.sh cannot protect against this. Hence belt and braces.
+docker network create relief-net >/dev/null 2>&1 || true
+
 # Pull and roll every service the ACTIVE PROFILES select; `up -d` recreates a service
 # only if its digest actually changed, so this is a cheap no-op when there's nothing new.
 #
