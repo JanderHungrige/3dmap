@@ -89,21 +89,30 @@ Set the result in `deploy/.env.prod` as `RELIEF_MEM_LIMIT`, **in bytes**: an int
 
 ## Measurements
 
-> **Not yet taken.** This table is the deliverable and it is deliberately empty. The
-> session that built this feature had no SSH access to `159.195.148.193`, and inventing
-> plausible figures here would be worse than leaving it blank — they would be believed,
-> and the whole point of this feature is that the last three numbers in circulation were
-> guesses.
+**Partially taken 2026-08-09**, run on the host by the user (`jan@…`, `/opt/3dmap2`,
+`feat/rayshader-relief-wave-4`). Sections 2 and 3 (container census, today's cap) could
+not run: `docker` commands return **`permission denied` for user `jan`** — not in the
+`docker` group on this box, the same gotcha Wave 2 recorded and apparently did not stick
+(or a fresh login never happened since). Fix and re-run before trusting the neighbour
+figures below as final:
+
+```bash
+sudo usermod -aG docker jan   # then log out and back in — group changes need a fresh login
+# or, to unblock immediately without waiting for a relogin:
+sudo bash scripts/measure-relief-limits.sh
+```
 
 | Figure | Value | Taken |
 |--------|-------|-------|
-| `MemAvailable`, all stacks up | — | — |
-| Largest neighbour container | — | — |
-| Peak RSS, service + worker, at `crazy` | — | — |
-| New OOM kills during that render | — | — |
-| **`RELIEF_MEM_LIMIT` chosen** | — (deployed: `1610612736`, provisional) | — |
+| `MemAvailable` | **2054 MB** (total 3919, used 1864, buff/cache 2302) | 2026-08-09, `jan@…` |
+| ⚠️ Caveat on the above | **Unconfirmed whether all sibling stacks (BattleFuel, Förderung, `3dmap-server`) were actually running** — the container census in section 2 returned empty due to the same permission error, not because nothing is running. Treat 2054 MB as a **ceiling on the ceiling**, not a settled budget, until the census is re-run. | — |
+| Largest neighbour container | — (blocked, permission denied) | — |
+| Peak RSS, service + worker, at `crazy` | — (renderer not started — needs `relief-net` created and the stack brought up first) | — |
+| New OOM kills during that render | — (no render run yet) | — |
+| **Pre-existing OOM kills found** (`dmesg`) | **Two**, not one: 2026-08-04 (~2.67 GB RSS) and **2026-08-07 22:43** (~2.56 GB RSS, newly found — not previously recorded, added to the initiative doc). Neither correlates with a relief render; both are `next-server` (the app, not this renderer). Recorded as box-fragility context. | 2026-08-09 |
+| **`RELIEF_MEM_LIMIT` chosen** | **Not yet — the budget already looks tight.** `cap ≤ MemAvailable − 1 GB` on the measured 2054 MB gives **≈1030 MB**, which is *below* the `1610612736` (1536 MiB) provisional default currently deployed. Do not finalize from this alone — confirm the neighbour census first, since 2054 MB may not reflect all five stacks. | — |
 | `RELIEF_CPUS` chosen | — (deployed: `1.0`) | — |
-| Ladder offered at that cap (`low`…`crazy`) | — | — |
+| Ladder offered at that cap (`low`…`crazy`) | — (needs the renderer running) | — |
 
 ## Business Rules
 

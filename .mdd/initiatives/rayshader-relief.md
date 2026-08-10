@@ -3,7 +3,7 @@ id: rayshader-relief
 title: Rayshader relief — server-side rendering, painted on the live terrain
 status: active
 version: 9
-hash: 1b9915d7
+hash: 6e02bbea
 created: 2026-08-07
 ---
 
@@ -30,10 +30,17 @@ limit instead of a guess, and why `cores` defaults to **1** (doc 21) rather than
 non-trivial fraction of disk, though disk has not been the binding constraint in practice
 (128 GB NVMe, 111 GB free as of 2026-08-07).
 
-One data point worth carrying forward: `dmesg` on the host shows a global OOM kill from
-2026-08-04 that took down a `next-server` process at ~2.67 GB RSS — unrelated to this
-initiative, but confirmation that this box's memory ceiling is real and has already been
-hit once.
+Two data points worth carrying forward, both `next-server` OOM kills that `dmesg` still
+shows — unrelated to this initiative, but confirmation the box's memory ceiling is real
+and has already been hit twice, not once:
+
+- **2026-08-04 10:04:53** — killed at ~2.67 GB RSS (anon-rss 2672952 kB).
+- **2026-08-04 was not the only one.** **2026-08-07 22:43:01** — a second kill, ~2.56 GB
+  RSS (anon-rss 2561436 kB), found 2026-08-09 while running `scripts/measure-relief-limits.sh`
+  on the host. Not previously recorded here. Same signature both times: `next-server`
+  killed under `docker-...scope`, cpuset/cgroup differ (different container each time),
+  global OOM. Worth tracking whether a third recurs — two in four days is a pattern, not
+  a one-off.
 
 ## Where this actually stands (measured 2026-08-07)
 
