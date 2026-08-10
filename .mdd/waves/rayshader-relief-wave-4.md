@@ -7,7 +7,7 @@ status: in_progress
 depends_on: rayshader-relief-wave-3
 demo_state: "Both containers roll out to dev and prod unattended through the existing cron, a single prod-hosted renderer serves both environments over a shared internal network with no published port, a 'crazy' render is proven not to disturb the neighbouring stacks on the 4 GB box, and the 2D poster path is gone."
 created: 2026-08-09
-hash: a6af5833
+hash: f54386b5
 ---
 
 # Wave 4: Deployed — the renderer on the box, and the old path retired
@@ -108,7 +108,7 @@ Route, script, button, branch, and the docs that still describe them. See featur
 | # | Feature | Doc | Status | Depends on |
 |---|---------|-----|--------|------------|
 | 1 | relief-deploy-stack | [35](../docs/35-relief-deploy-stack.md) | complete | — |
-| 2 | relief-resource-limits | [38](../docs/38-relief-resource-limits.md) | blocked | relief-deploy-stack |
+| 2 | relief-resource-limits | [38](../docs/38-relief-resource-limits.md) | complete | relief-deploy-stack |
 | 3 | relief-rollout | [37](../docs/37-relief-rollout.md) | complete | relief-deploy-stack |
 | 4 | retire-poster-view | [36](../docs/36-retire-poster-view.md) | complete | — |
 
@@ -205,26 +205,29 @@ deferred again — this wave is already infrastructure-heavy and the overlay is 
 
 ## Where this stands (2026-08-09)
 
-**Three of four features complete; the wave is open, and honestly so.**
+**All four features complete; the wave is open pending the online demo.**
 
 | # | Feature | State |
 |---|---------|-------|
 | 1 | relief-deploy-stack | complete — doc 35 |
 | 4 | retire-poster-view | complete — doc 36 |
 | 3 | relief-rollout | complete — doc 37 |
-| 2 | relief-resource-limits | **blocked** — doc 38 |
+| 2 | relief-resource-limits | complete — doc 38, cap measured 2026-08-09 |
 
-Two things stop this closing, and neither is code:
+**Feature 2 was measured on the host on 2026-08-09** and is closed. `MemAvailable` 2070 MB
+against ~1171 MiB of neighbours across 12 containers, no swap, and **two** prior OOM kills
+rather than the one on record. The budget bound binds:
+`cap ≤ 2070 − 1024 ≈ 1046 MB`, taken as **1 GiB (`1073741824`)** — down from the
+provisional 1536 MiB. The cost is stated rather than rounded away: **`crazy` falls from
+1174 px to 883 px.**
 
-**Feature 2 needs the host.** Its whole content is measurement — free memory with all five
-stacks up, peak RSS of the pair at `crazy`, the neighbours during that render. The session
-that built it had no SSH access to `159.195.148.193`.
-`scripts/measure-relief-limits.sh` produces every number and was validated as far as it
-can be locally; doc 38's Measurements table is deliberately **empty** rather than filled
-with plausible figures. Prod would run the provisional 1.5 GiB cap until it is taken —
-*a* cap, so not the dangerous uncapped case, but not *the* cap.
+That also corrected a dependency this wave had backwards. The plan made the cap wait on a
+peak-RSS measurement (`cap = peak × 1.3`), but `derive_ladder()` sizes every level *from*
+the cap, so a render fits by construction. Peak RSS validates the **cost model**, not the
+ceiling — so it is a post-deploy confirmation, not a prerequisite.
 
-**The demo-state needs a deploy**, which is the user's call and was not given.
+**What stops this closing is the deploy itself**, which is the user's call and has not been
+given. Nothing has been deployed and no host state has been changed.
 
 ### What was proven locally
 
@@ -246,12 +249,14 @@ made the *dev* stack — which has no renderer at all — refuse to render.
 
 ### What is left, in order
 
-1. Run `scripts/measure-relief-limits.sh` on the host; fill doc 38's table; set
-   `RELIEF_MEM_LIMIT` in `deploy/.env.prod`.
+1. ~~Measure the box.~~ **Done 2026-08-09.** Cap set to `1073741824` in
+   `.env.prod.example`; the host's real `deploy/.env.prod` still needs the same line.
 2. `docker network create relief-net` (one-time, `SERVER-SETUP.md` §2b).
 3. Merge W1–W4 to `dev-deployment`, verify relief end to end on **dev:3005**.
 4. Merge to `main`, verify on **prod:3006**.
-5. Close waves 2, 3 and 4 together.
+5. `scripts/measure-relief-limits.sh --render` at `crazy` — confirm the peak stays under
+   1 GiB and `dmesg` gains no new line. This validates the 596.2 bytes/px cost model.
+6. Close waves 2, 3 and 4 together.
 
 ## Open Research
 
