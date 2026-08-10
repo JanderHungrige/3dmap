@@ -47,6 +47,16 @@ known_issues:
     merges, the cap has to be carried onto it (Step 2, Path A) or the host will never
     see it. Re-read Step 2 before running this on a later date — the answer changes once
     wave 4 merges."
+  - "BLOCKED 2026-08-10 at Step 4: the cap is staged in /opt/3dmap2/deploy/compose.app.yml
+    (md5-verified identical to commit 1ed0f75) but NOT applied — both 3dmap scopes still
+    read memory.max=max. Applying needs sudo, which this session did not have: jan is not
+    in the docker group and sudo requires a password."
+  - "The 3dmap2 auto-deploy cron is not running — /var/log/3dmap2-deploy.log last written
+    2026-08-08 00:27, while battlefuel's is appended every minute. So 3dmap2's deployed
+    images are also stale since 2026-08-08. Reinstating it (SERVER-SETUP.md section 5) is
+    a separate job, but until then NOTHING on this host self-applies."
+  - "git pull fails as jan: 49 of the 59 fan-out dirs under /opt/3dmap2/.git/objects are
+    root-owned from an earlier sudo pull. Needs `sudo chown -R jan:jan /opt/3dmap2/.git`."
 ---
 
 # Cap the 3dmap2 app containers (`mem_limit`)
@@ -100,17 +110,25 @@ where it could drift between environments unnoticed.
 
 ## Webhooks & Triggers
 
-No webhook. `deploy/auto-deploy.sh` runs from root's cron once a minute per environment
-(`deploy/crontab.example`) and calls `compose pull --quiet` then **`compose up -d`
-unconditionally** — not gated on an image change, unlike battlefuel's script.
+No webhook. `deploy/auto-deploy.sh` is *designed* to run from root's cron once a minute per
+environment (`deploy/crontab.example`) and calls `compose pull --quiet` then
+**`compose up -d` unconditionally** — not gated on an image change, unlike battlefuel's
+script. When that cron is running, a compose edit goes live on the next tick with no manual
+`up` and no image rebuild.
 
-**This is what makes the rollout cheap:** once the compose file on the host contains
-`mem_limit`, the next cron tick recreates the container with the cap. No manual `up` is
-needed, and no image rebuild — the change is deploy config, not application code.
+**⚠ As of 2026-08-10 that cron is NOT running.** `/var/log/3dmap2-deploy.log` was last
+written **2026-08-08 00:27:47**, while `/var/log/battlefuel-deploy-dev.log` is appended
+every minute — so root's cron is alive, but its 3dmap2 entries are absent or commented.
+Corroborated by the containers themselves: `3dmap-prod-app-1` has run untouched since
+2026-08-07 11:51 and `3dmap-dev-app-1` since 2026-08-08 11:16. Nothing has rolled them.
 
-It also means the change is **live within ~60 seconds of `git pull` on the host**. There is
-no separate "deploy" moment to schedule; pulling *is* deploying. Recreating a container is a
-few seconds of downtime per environment.
+Two consequences, both load-bearing:
+
+- **Editing the compose file does not deploy anything.** The apply in Step 4 is mandatory
+  and manual until the cron is reinstated. Do not assume "pulling is deploying" on this box.
+- **The deployed images are stale** — 3dmap2 has not picked up a GHCR push since 2026-08-08.
+  Reinstating the cron is a separate job (`deploy/SERVER-SETUP.md` section 5 has the
+  installer one-liner); this runbook does not do it.
 
 ## Credentials & API Keys
 
@@ -163,24 +181,57 @@ Action:  ssh jan@159.195.148.193 'cd /opt/3dmap2 && git checkout main'
 Verify:  ssh jan@159.195.148.193 'cd /opt/3dmap2 && grep -q "HOSTNAME: 0.0.0.0" deploy/compose.app.yml && grep -q "mem_limit: 536870912" deploy/compose.app.yml'
 ```
 
-**Step 3 (Pull on the host):**
+**Step 3 (Get the file onto the host):**
 ```
 Action:  ssh jan@159.195.148.193 'cd /opt/3dmap2 && git pull --ff-only'
 Verify:  ssh jan@159.195.148.193 'grep -q "mem_limit: 536870912" /opt/3dmap2/deploy/compose.app.yml'
 ```
 
-**Step 4 (Let the cron apply it — dev first):**
-
-Wait up to 90 s for the next tick, or force it. Dev is the canary: apply and gate before
-prod gets the same treatment.
+**⚠ `git pull` fails as `jan`** — attempted 2026-08-10:
 ```
-Action:  ssh jan@159.195.148.193 'cd /opt/3dmap2 && flock -w 300 /tmp/docker-image-deploy.lock deploy/auto-deploy.sh deploy/.env.dev'
+error: insufficient permission for adding an object to repository database .git/objects
+```
+`/opt/3dmap2/.git/objects` is `jan`-owned but **49 of its 59 fan-out directories are owned
+by `root`**, left by an earlier `sudo git pull`. Git cannot write new objects into them.
+Same family as the `scripts/r/` root-ownership gotcha doc 38 recorded. The fix needs a
+password-bearing shell:
+```
+sudo chown -R jan:jan /opt/3dmap2/.git && cd /opt/3dmap2 && git pull --ff-only
+```
+
+*Fallback used on 2026-08-10 (no sudo available):* patch the working file directly. The
+working tree **is** `jan`-writable even though `.git` is not, and this leaves the file
+byte-identical to the commit, so the later `git pull` reconciles with a plain
+`git checkout -- deploy/compose.app.yml`:
+```
+git diff 874988a 1ed0f75 -- deploy/compose.app.yml \
+  | ssh jan@159.195.148.193 'cd /opt/3dmap2 && patch -p1 --forward deploy/compose.app.yml'
+```
+Verify by checksum, not by eye — `md5sum` on the host must equal
+`git show 1ed0f75:deploy/compose.app.yml | md5sum`. Back up first
+(`cp deploy/compose.app.yml /tmp/compose.app.yml.bak-before-cap`).
+
+**Step 4 (Apply it — dev first). THIS STEP IS MANDATORY AND NEEDS ROOT:**
+
+Editing the compose file changes nothing on its own, and with the 3dmap2 cron down
+(see Webhooks & Triggers) nothing will apply it for you. `jan` is **not in the `docker`
+group** — by design, per `deploy/crontab.example` — so the apply needs `sudo`:
+```
+Action:  cd /opt/3dmap2 && sudo flock -w 300 /tmp/docker-image-deploy.lock \
+           docker compose --env-file deploy/.env.dev -f deploy/compose.app.yml up -d
 Verify:  curl -fsS http://localhost:3005/api/health   # {"status":"ok"}
 ```
 The `flock` is mandatory for any manual docker command on this box — every project's cron
 shares `/tmp/docker-image-deploy.lock`, and a pull racing another project's
 `docker image prune` corrupts the containerd content store. That is what made the renderer
 image unpullable on 2026-08-08.
+
+**Do NOT wrap `auto-deploy.sh` in `flock`.** It takes that same lock itself
+(`exec 9>>"$LOCK"; flock -w 90 9`). An outer `flock` holds one open file description and the
+script then opens a second on the same file — locks are per open-file-description, not per
+process, so it blocks against itself, waits the full 90 s and exits with
+`lock busy — skipping this tick`. Wrap bare `docker` commands only; call `auto-deploy.sh`
+plainly and let it self-lock.
 
 **Step 5 (Gate: confirm the cap is actually on the cgroup, dev):**
 
@@ -197,9 +248,16 @@ Verify:  3dmap-dev-app-1 shows 536870912
 
 **Step 6 (Prod, after the dev gate passes):**
 ```
-Action:  ssh jan@159.195.148.193 'cd /opt/3dmap2 && flock -w 300 /tmp/docker-image-deploy.lock deploy/auto-deploy.sh deploy/.env.prod'
-Verify:  curl -fsS http://localhost:3006/api/health && ssh … 'grep -c 536870912 /sys/fs/cgroup/system.slice/docker-*/memory.max'   # expect 2 scopes
+Action:  cd /opt/3dmap2 && sudo flock -w 300 /tmp/docker-image-deploy.lock \
+           docker compose --env-file deploy/.env.prod -f deploy/compose.app.yml up -d
+Verify:  curl -fsS http://localhost:3006/api/health && \
+           grep -h . /sys/fs/cgroup/system.slice/docker-*.scope/memory.max | grep -c 536870912   # expect 2
 ```
+Note on sequencing: **while the 3dmap2 cron is down, dev-first is a real gate** — prod stays
+uncapped until you run this step by hand. Once the cron is reinstated it stops being one,
+because both environments read the same compose file and each tick runs `up -d`
+unconditionally; prod would then follow dev within ~60 s no matter what. Re-read this note
+before running the runbook after the cron is restored.
 
 **Step 7 (Watch for a cgroup-local kill instead of a global one):**
 
