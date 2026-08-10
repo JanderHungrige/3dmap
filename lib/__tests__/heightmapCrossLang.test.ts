@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { packHeights, type PackedHeightmap } from '../heightmapCodec';
+import { buildReliefRequest, type PngEncoder } from '../reliefRequest';
 
 const R_CANDIDATES = ['/Users/jwh/miniconda3/envs/3dmap/bin/Rscript', 'Rscript'];
 
@@ -160,5 +161,70 @@ describeWithR('heightmap codec — TypeScript to R', () => {
 
     const got = [...decoded.values].sort((a, b) => a - b);
     expect(got[got.length - 1]).toBeCloseTo(500, 1);
+  });
+});
+
+/**
+ * The producer end (doc 30). The tests above pack an array by hand; these run the
+ * function the UI actually calls, so the encoded blob and the derived `metersPerPixel`
+ * are what R is asked to read — the last untested link before a render can be submitted.
+ */
+describeWithR('relief request — buildReliefRequest to R', () => {
+  const BBOX = { minLon: 8.5, minLat: 47.35, maxLon: 8.6, maxLat: 47.45 };
+
+  /** The browser canvas's stand-in, matching lib/__tests__/reliefRequest.test.ts. */
+  const pngjsEncoder: PngEncoder = async (rgba, width, height) => {
+    const png = new PNG({ width, height });
+    png.data = Buffer.from(rgba.buffer, rgba.byteOffset, rgba.length);
+    return new Blob([PNG.sync.write(png) as unknown as BlobPart], { type: 'image/png' });
+  };
+
+  async function writeRequest(dir: string, req: { heightmapPng: Blob; meta: unknown }) {
+    const png = path.join(dir, 'heightmap.png');
+    const meta = path.join(dir, 'heightmap.json');
+    writeFileSync(png, Buffer.from(await req.heightmapPng.arrayBuffer()));
+    writeFileSync(meta, JSON.stringify(req.meta));
+    return { png, meta };
+  }
+
+  it('produces a png and sidecar R reads back to a decimetre', async () => {
+    const [w, h] = [21, 13];
+    const heights = terrain(w, h, 900);
+    const req = await buildReliefRequest(
+      {
+        terrain: { heights, width: w, height: h, minElevation: 0, maxElevation: 0 },
+        bbox: BBOX,
+        renderVersion: 'req-xlang-1',
+      },
+      pngjsEncoder
+    );
+
+    const dir = mkdtempSync(path.join(tmpdir(), 'rr-'));
+    const decoded = decodeInR(await writeRequest(dir, req));
+
+    const sent = Array.from(heights).sort((a, b) => a - b);
+    const got = [...decoded.values].sort((a, b) => a - b);
+    expect(got).toHaveLength(sent.length);
+    expect(Math.max(...got.map((v, i) => Math.abs(v - sent[i])))).toBeLessThanOrEqual(0.1);
+  });
+
+  it('hands R a metersPerPixel it accepts and reports back unchanged', async () => {
+    const [w, h] = [16, 9];
+    const req = await buildReliefRequest(
+      {
+        terrain: { heights: terrain(w, h, 400), width: w, height: h, minElevation: 0, maxElevation: 0 },
+        bbox: BBOX,
+        renderVersion: 'req-xlang-1',
+      },
+      pngjsEncoder
+    );
+
+    const dir = mkdtempSync(path.join(tmpdir(), 'rr-'));
+    const decoded = decodeInR(await writeRequest(dir, req));
+
+    // The sidecar validator (scripts/r/heightmap.R:30) rejects a non-finite value, so
+    // reaching this assertion at all is half the point.
+    expect(decoded.metersPerPixel).toBeCloseTo(req.meta.metersPerPixel, 9);
+    expect(decoded.metersPerPixel).toBeGreaterThan(0);
   });
 });

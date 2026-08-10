@@ -36,8 +36,8 @@ that cityscape mode is still computation-heavy.
 ### 2. Server-side buildings caching — the one genuinely server-bound item
 `app/api/fetch-mapbox-buildings/route.ts` fetches and parses vector tiles, then clips
 every polygon with Turf, on **every** request with no cache and no cap on feature
-count. This runs on the Hetzner host, which is weaker than a dev laptop — so this is
-the place where server CPU genuinely matters.
+count. This runs on the Netcup host (2 vCore, shared with three other stacks), which is
+weaker than a dev laptop — so this is the place where server CPU genuinely matters.
 
 Fix: cache responses keyed by bounding box (in-memory LRU, or Next's route cache /
 `revalidate`), and cap or simplify feature count for very large bboxes.
@@ -65,11 +65,12 @@ offset — a ~4x disagreement on a high-relief terrain, with buildings floating 
 ground. Harmless today because the branch is unreachable; **must be fixed before any UI
 re-exposes normalized scale.** Found while building the printable solid (doc 17).
 
-### 4. Rayshader render route is a placeholder
-`app/api/rayshader-render/route.ts` returns fake SVGs and hardcodes a local-machine R
-path (`/Users/jwh/miniconda3/envs/3dmap/bin/Rscript`) that cannot exist on the server.
-Making it real needs an R runtime plus `rgl`/mesa/OpenGL system libs — likely a
-separate container (see `RAYSHADER_SETUP.md`, options 2/3), i.e. its own initiative.
+### 4. ~~Rayshader render route is dead code~~ — DONE (2026-08-09)
+
+Closed by the `rayshader-relief` initiative. `app/api/rayshader-render/route.ts`,
+`scripts/render_map.R` and the 2D poster UI are deleted (doc 36). Relief is rendered by a
+network-free sidecar container and painted as a texture on the terrain mesh — choose
+**"Rayshader Relief"** in the Texture dropdown, pick a quality level, press Render.
 
 ### 5. Dependency vulnerabilities
 `npm audit` reports 16 vulnerabilities (7 moderate, 8 high, 1 critical) in the existing

@@ -47,10 +47,36 @@ fi
 
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.app.yml)
 
-# Pull the app image; `up -d` recreates the service only if the digest actually changed,
-# so this is a cheap no-op when there's nothing new.
-"${COMPOSE[@]}" pull --quiet app
-"${COMPOSE[@]}" up -d app
+# The shared network the renderer and BOTH apps sit on (doc 35). Idempotent: it errors
+# harmlessly once it exists, which is every tick after the first.
+#
+# compose declares it `external: true` so it can never invent a *project-scoped*
+# substitute — that would give dev its own `renderer` DNS namespace and quietly break the
+# one-renderer-for-both-environments design. External means "someone else creates it";
+# this is that someone. Creating it here rather than only in SERVER-SETUP.md means a host
+# rebuild cannot lose it: without this line a missing network fails every cron tick with
+# `network relief-net declared as external, but could not be found`, containers keep
+# running on their old images, and the deploy silently stops advancing.
+#
+# Note `docker compose config` does NOT catch a missing external network — only `up`
+# does — so deploy_compose_check.sh cannot protect against this. Hence belt and braces.
+docker network create relief-net >/dev/null 2>&1 || true
+
+# Pull and roll every service the ACTIVE PROFILES select; `up -d` recreates a service
+# only if its digest actually changed, so this is a cheap no-op when there's nothing new.
+#
+# No service name on purpose. compose acts on the services the active profiles select,
+# which is what makes one script serve both environments:
+#   dev  (COMPOSE_PROFILES unset)      -> app
+#   prod (COMPOSE_PROFILES=renderer)   -> app + renderer   (doc 35)
+# Naming services explicitly would put the prod/dev distinction in a second place, and
+# give it a second place to go stale.
+#
+# The renderer is the largest image on the box and therefore the most exposed to the
+# pull-vs-prune race the lock above exists for — it is the last thing that should run
+# outside it. See the 2026-08-08 incident described there; that was this very image.
+"${COMPOSE[@]}" pull --quiet
+"${COMPOSE[@]}" up -d
 
 # Reclaim space from superseded image layers — belt and braces alongside the shared lock.
 #

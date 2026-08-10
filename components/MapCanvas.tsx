@@ -5,10 +5,13 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { BoundingBox } from '@/lib/tileUtils';
+import { calculateDistanceMeters } from '@/lib/geoDistance';
 import { FilterMethod } from '@/lib/terrainFilters';
 import { heatmapColorCss } from '@/lib/heatmapTexture';
 import { useTerrainData, TextureType, FilteredTerrain } from '@/lib/useTerrainData';
+import { resolveTerrainTexture } from '@/lib/terrainTexture';
 import { CanvasControls, type CanvasExports } from './CanvasControls';
+import { ReliefCapabilityProbe } from './ReliefCapabilityProbe';
 import { TERRAIN_GREY } from '@/lib/displayColors';
 import { TerrainFilterStatus } from './TerrainFilterStatus';
 
@@ -20,36 +23,15 @@ interface MapCanvasProps {
   meshResolution: 128 | 256 | 512 | 1024;
   filterMethod: FilterMethod;
   useRealScale: boolean;
+  /** The rayshader render (doc 33). Null until one has been produced. */
+  reliefTexture?: THREE.Texture | null;
+  /** This renderer's WebGL texture ceiling, for the quality ladder (doc 32). */
+  onMaxTextureSize?: (limit: number) => void;
+  /** The filtered heightmap, lifted so the relief pipeline can send it (doc 33). */
+  onTerrainReady?: (terrain: FilteredTerrain | null) => void;
   onUseRealScaleChange: (value: boolean) => void;
   onLoadingChange: (loading: boolean) => void;
   onExportReady: (exports: CanvasExports) => void;
-}
-
-/**
- * Calculate approximate distance in meters between two lat/lon coordinates
- * Uses the Haversine formula for better accuracy, but simplified for small distances
- */
-function calculateDistanceMeters(
-  lon1: number, lat1: number,
-  lon2: number, lat2: number
-): number {
-  // Earth's radius in meters
-  const R = 6371000;
-
-  // Convert degrees to radians
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-
-  // Average latitude for longitude distance calculation
-  const avgLat = (lat1 + lat2) * Math.PI / 360;
-
-  // Haversine formula
-  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return R * c;
 }
 
 function TerrainMesh({
@@ -60,6 +42,7 @@ function TerrainMesh({
   useRealScale,
   mapTexture,
   heatmapTexture,
+  reliefTexture,
   filteredTerrain,
 }: {
   bbox: BoundingBox;
@@ -69,6 +52,7 @@ function TerrainMesh({
   useRealScale: boolean;
   mapTexture: THREE.Texture | null;
   heatmapTexture: THREE.Texture | null;
+  reliefTexture: THREE.Texture | null;
   filteredTerrain: FilteredTerrain | null;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -228,8 +212,11 @@ function TerrainMesh({
 
   // 'none' resolves to no map at all — otherwise a previously loaded satellite
   // texture would keep showing after switching to the grey model.
-  const texture =
-    textureType === 'heatmap' ? heatmapTexture : textureType === 'none' ? null : mapTexture;
+  const texture = resolveTerrainTexture(textureType, {
+    mapTexture,
+    heatmapTexture,
+    reliefTexture,
+  });
 
   if (texture) {
     texture.wrapS = THREE.RepeatWrapping;
@@ -294,6 +281,9 @@ export default function MapCanvas({
   meshResolution,
   filterMethod,
   useRealScale,
+  reliefTexture = null,
+  onMaxTextureSize,
+  onTerrainReady,
   onUseRealScaleChange,
   onLoadingChange,
   onExportReady,
@@ -314,6 +304,12 @@ export default function MapCanvas({
     filterProgress,
     filterError,
   } = useTerrainData({ bbox, textureType, filterMethod, onLoadingChange });
+
+  // The relief service is handed this exact array (doc 30), so shading and geometry
+  // cannot disagree. It lives here; the pipeline that sends it lives in page.tsx.
+  useEffect(() => {
+    onTerrainReady?.(filteredTerrain);
+  }, [filteredTerrain, onTerrainReady]);
 
   return (
     <div className="w-full h-full relative">
@@ -463,9 +459,11 @@ export default function MapCanvas({
               useRealScale={useRealScale}
               mapTexture={mapTexture}
               heatmapTexture={heatmapTexture}
+              reliefTexture={reliefTexture}
               filteredTerrain={filteredTerrain}
             />
             <CanvasControls onExportReady={onExportReady} />
+            {onMaxTextureSize && <ReliefCapabilityProbe onMaxTextureSize={onMaxTextureSize} />}
           </>
         )}
 

@@ -71,41 +71,101 @@ fit_cost_model <- function(runs) {
   )
 }
 
+LADDER_FRACTIONS <- c(low = 0.15, mid = 0.3, high = 0.5, very_high = 0.75, crazy = 1.0)
+LADDER_DEFAULT_LEVEL <- "high"
+
+#' The five levels as fractions of a ceiling, each with a predicted duration.
+#'
+#' `estimated_seconds` is NA when the timing constant was never measured. That is the
+#' honest answer and callers must render it as unknown — a confident zero would read as
+#' "instant".
+ladder_levels <- function(ceiling_px, seconds_per_pixel, seconds_intercept) {
+  levels <- lapply(names(LADDER_FRACTIONS), function(name) {
+    px <- ceiling_px * LADDER_FRACTIONS[[name]]
+    list(
+      pixels = px,
+      # Square-equivalent edge, which is what max_edge takes.
+      max_edge = floor(sqrt(px)),
+      fraction = LADDER_FRACTIONS[[name]],
+      estimated_seconds = seconds_intercept + seconds_per_pixel * px
+    )
+  })
+  names(levels) <- names(LADDER_FRACTIONS)
+  levels
+}
+
 #' Derive the offered quality levels from measured capacity.
 #'
 #' Three bounds, smallest wins:
-#'   usable memory / bytes-per-pixel   — what will not be OOM-killed
+#'   shading memory / bytes-per-pixel  — what will not be OOM-killed
 #'   max_texture_px^2                  — the output is a WebGL texture; rendering past
 #'                                       what the client can upload is wasted work
 #'   source_pixels                     — shading beyond the heightmap's own grid invents
 #'                                       detail that is not in the data
 #'
+#' `memory_intercept_bytes` is required rather than defaulted, and that is deliberate.
+#' The fitted model is `peak = intercept + bytes_per_pixel * pixels`; the intercept is R,
+#' its packages and the loaded heightmap, all resident before a single pixel is shaded.
+#' Dividing the whole allowance by bytes-per-pixel spends that footprint on pixels a
+#' second time, and overstates the safe size by ~22-37% at the container limits this
+#' renderer actually runs under. A default of 0 would let a caller reintroduce the bug by
+#' omission, so there is none.
+#'
 #' `high` is deliberately below the maximum so the default leaves headroom.
 derive_ladder <- function(usable_bytes, bytes_per_pixel, source_pixels,
-                          max_texture_px = 4096) {
+                          memory_intercept_bytes,
+                          max_texture_px = 4096,
+                          seconds_per_pixel = NA_real_,
+                          seconds_intercept = 0,
+                          min_edge = 64) {
   if (!is.finite(bytes_per_pixel) || bytes_per_pixel <= 0) {
     stop("derive_ladder: bytes_per_pixel must be a positive measurement")
   }
+  if (!is.finite(memory_intercept_bytes) || memory_intercept_bytes < 0) {
+    stop("derive_ladder: memory_intercept_bytes must be a non-negative measurement")
+  }
 
-  by_memory <- usable_bytes / bytes_per_pixel
-  by_texture <- max_texture_px^2
-  ceiling_px <- min(by_memory, by_texture, source_pixels)
+  shading_bytes <- max(usable_bytes - memory_intercept_bytes, 0)
+  if (shading_bytes <= 0) {
+    stop(sprintf(
+      "derive_ladder: no memory left to shade — the %.0f MB baseline exceeds the %.0f MB allowance",
+      memory_intercept_bytes / 1e6, usable_bytes / 1e6
+    ))
+  }
 
-  fractions <- c(low = 0.15, mid = 0.3, high = 0.5, very_high = 0.75, crazy = 1.0)
-  levels <- lapply(names(fractions), function(name) {
-    px <- ceiling_px * fractions[[name]]
-    list(
-      pixels = px,
-      # Square-equivalent edge, which is what max_edge takes.
-      max_edge = floor(sqrt(px)),
-      fraction = fractions[[name]]
-    )
-  })
-  names(levels) <- names(fractions)
+  bounds <- c(
+    memory = shading_bytes / bytes_per_pixel,
+    texture = max_texture_px^2,
+    source = source_pixels
+  )
+  ceiling_px <- min(bounds)
+  levels <- ladder_levels(ceiling_px, seconds_per_pixel, seconds_intercept)
+
+  if (levels$low$max_edge < min_edge) {
+    stop(sprintf(
+      "derive_ladder: smallest level is %d px, below the minimum usable edge of %d px",
+      levels$low$max_edge, min_edge
+    ))
+  }
 
   list(
     ceiling_pixels = ceiling_px,
-    bound_by = c("memory", "texture", "source")[which.min(c(by_memory, by_texture, source_pixels))],
-    levels = levels
+    bound_by = names(bounds)[which.min(bounds)],
+    default_level = LADDER_DEFAULT_LEVEL,
+    levels = levels,
+    budget = list(
+      usable_bytes = usable_bytes,
+      memory_intercept_bytes = memory_intercept_bytes,
+      shading_bytes = shading_bytes,
+      max_texture_px = max_texture_px,
+      source_pixels = source_pixels
+    ),
+    # Carried so a ladder computed from a coefficient fitted on another box is
+    # inspectable where it is used, not only in the calibration report.
+    constants = list(
+      bytes_per_pixel = bytes_per_pixel,
+      seconds_per_pixel = seconds_per_pixel,
+      seconds_intercept = seconds_intercept
+    )
   )
 }

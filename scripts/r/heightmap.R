@@ -69,3 +69,30 @@ to_rayshader_orientation <- function(elev) {
   m <- t(elev)
   m[, ncol(m):1, drop = FALSE]
 }
+
+#' rayshader's shaded array -> a png whose first row is north again.
+#'
+#' Measured, not reasoned about (doc 34): a north-west plateau in the heightmap came back
+#' in the *south*-west of the saved png, with the east-west axis correct. `save_png`
+#' writes rayshader's `[x, y]` array with y running down the image, so north — which
+#' `to_rayshader_orientation` deliberately moved to the high y index — lands at the
+#' bottom.
+#'
+#' Undoing it here keeps the service's contract symmetric and checkable: hand it a
+#' heightmap with row 0 = north and the png you get back has row 0 = north. Correcting it
+#' on the consumer instead (a `flipY` on the three.js texture) would leave the service
+#' emitting upside-down maps for every other reader.
+#'
+#' Note the shape: by the time `sphere_shade` has run, the array is a plain **image**
+#' array — `[row, col, channel]`, rows running north-south — not rayshader's `[x, y]`
+#' matrix. That is why the flip is on the *first* dimension. Flipping the second was
+#' tried first, on the assumption that the `[x, y]` convention survived into the shade,
+#' and it mirrored the map east-west instead; the fixture caught that too.
+to_image_orientation <- function(shaded) {
+  d <- dim(shaded)
+  if (length(d) == 3) {
+    shaded[d[1]:1, , , drop = FALSE]
+  } else {
+    shaded[d[1]:1, , drop = FALSE]
+  }
+}

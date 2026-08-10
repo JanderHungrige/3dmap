@@ -56,6 +56,26 @@ echo <YOUR_GHCR_PAT> | docker login ghcr.io -u JanderHungrige --password-stdin
 (If the host is already logged in to GHCR for BattleFuel/funding-tender-tracker, this is
 already done — the login is host-wide, not per-repo.)
 
+## 2b. One-time: create the shared relief network
+
+```bash
+docker network create relief-net
+```
+
+The rayshader renderer (doc 35) runs **once** for the whole box, inside the **prod** stack,
+and the dev app reaches it across compose projects over this network. Two renderers at
+~1.5 GB would not fit alongside BattleFuel, Förderung and `3dmap-server`.
+
+`auto-deploy.sh` also creates it on every tick (idempotently), so a host rebuild cannot
+lose it. Running it here just means the first manual `up -d` works before any cron tick
+has happened. Creating it twice is harmless.
+
+It is declared `external: true` in `compose.app.yml` so compose can never invent a
+*project-scoped* substitute — that would give dev its own `renderer` DNS namespace and
+silently break the one-renderer-for-both-environments design. If the network is genuinely
+missing, `up` fails with `network relief-net declared as external, but could not be found`
+and starts nothing. Note `docker compose config` does **not** catch this — only `up` does.
+
 ## 3. Create the env-files (real values, gitignored)
 
 ```bash
@@ -92,16 +112,20 @@ curl -s http://localhost:3005/api/health   # -> {"status":"ok"}
 
 ## 5. Install the auto-deploy cron
 
-Append the two lines from `deploy/crontab.example` to your host crontab:
+The cron runs under **root's** crontab — the deploy user is not in the `docker` group,
+matching the sibling apps — with a `sleep 45` offset so 3dmap2's pulls do not collide with
+the other projects' ticks at `:00` and `:30`:
 
 ```bash
-crontab -e
-# add:
-# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1
-# * * * * * /opt/3dmap2/deploy/auto-deploy.sh /opt/3dmap2/deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1
+sudo touch /var/log/3dmap2-deploy.log && sudo chown "$USER" /var/log/3dmap2-deploy.log
+( sudo crontab -l 2>/dev/null | grep -v 3dmap2; \
+  echo '* * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.prod >> /var/log/3dmap2-deploy.log 2>&1'; \
+  echo '* * * * * sleep 45; cd /opt/3dmap2 && /usr/bin/env bash deploy/auto-deploy.sh deploy/.env.dev  >> /var/log/3dmap2-deploy.log 2>&1' \
+) | sudo crontab -
 ```
 
-Make sure the log is writable (once): `sudo touch /var/log/3dmap2-deploy.log && sudo chown "$USER" /var/log/3dmap2-deploy.log`.
+Each tick rolls whatever the environment's active profiles select — `app` for dev, `app`
+**and** `renderer` for prod (doc 37). Two entries, one script, one host-wide lock.
 
 From now on, every push to `main`/`dev-deployment` → CI builds+pushes the image → the
 cron picks it up within a minute and rolls the container. Confirm it's ticking:

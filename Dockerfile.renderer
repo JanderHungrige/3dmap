@@ -41,14 +41,15 @@ RUN mkdir -p /build/lib \
     && echo "Posit binaries for: $CODENAME" \
     && R_LIBS_SITE=/build/lib R -e ".libPaths('/build/lib'); \
              options(repos = c(CRAN = 'https://packagemanager.posit.co/cran/__linux__/${CODENAME}/latest')); \
-             install.packages(c('rayshader', 'png', 'jsonlite'), lib = '/build/lib', \
-                              Ncpus = parallel::detectCores())"
+             install.packages(c('rayshader', 'png', 'jsonlite', 'digest', 'plumber'), \
+                              lib = '/build/lib', Ncpus = parallel::detectCores())"
 
 # Prove the copied set is complete *here*, where the failure is cheap to read — seeing
 # only /build/lib, exactly as the runtime stage will. Without this the first sign of a
 # missing transitive dependency is a broken image several minutes downstream.
 RUN R_LIBS_SITE=/build/lib R --no-echo -e ".libPaths('/build/lib'); \
       library(rayshader); library(png); library(jsonlite); \
+      library(digest); library(plumber); \
       cat('builder: package set is self-contained\n')"
 
 # Derive the runtime library packages from the binaries that will actually be shipped,
@@ -85,9 +86,14 @@ FROM rocker/r-ver:4.4.2
 # dlopen (GDAL's format plugins, for instance). Nothing here calls GDAL, so that gap is
 # theoretical for this renderer — but it is why the smoke test renders a real heightmap
 # instead of only checking that the library loads.
+#
+# curl is added explicitly rather than derived: the healthcheck is now an HTTP request to
+# /health, and the alternative — starting R to make that request — would pay R's ~190 MB
+# resident footprint every 30 seconds on a box with 4 GB shared across four stacks.
 COPY --from=builder /build/apt-runtime-packages.txt /tmp/apt-runtime-packages.txt
 RUN apt-get update \
     && xargs -a /tmp/apt-runtime-packages.txt apt-get install -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* /tmp/apt-runtime-packages.txt
 
 COPY --from=builder /build/lib /usr/local/lib/R/site-library
@@ -99,14 +105,23 @@ WORKDIR /app
 COPY scripts/r /app/r
 
 # Non-root. The renderer only ever reads a heightmap and writes a PNG.
+# /cache is the LRU volume (doc 26); /work is scratch for in-flight renders.
 RUN useradd --create-home --uid 10001 renderer \
-    && mkdir -p /work && chown renderer:renderer /work
+    && mkdir -p /work /cache && chown renderer:renderer /work /cache
 USER renderer
 
-# Prove the library actually loads, rather than that a process is alive — the failure
-# this catches is a missing system library, which a liveness check would sail past. That
-# matters far more here than it did single-stage: this image was assembled from parts.
-HEALTHCHECK --interval=30s --timeout=30s --start-period=10s --retries=3 \
-  CMD R -q -e "suppressMessages(library(rayshader)); cat('ok')" || exit 1
+ENV RELIEF_PORT=8000 \
+    RELIEF_CACHE_DIR=/cache \
+    RELIEF_WORK_DIR=/work
+EXPOSE 8000
 
-ENTRYPOINT ["Rscript", "/app/r/render_cli.R"]
+# /health loads rayshader on the way up and reports it, so this still proves the library
+# is usable rather than merely that a process is alive — the failure a liveness check
+# sails past, and the one that matters most for an image assembled from parts.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+  CMD curl -fsS "http://127.0.0.1:${RELIEF_PORT}/health" || exit 1
+
+# The service is what this container is for from Wave 2 on. render_cli.R remains
+# available for the calibration sweep and the smoke test, via an explicit
+# `--entrypoint Rscript`.
+ENTRYPOINT ["Rscript", "/app/r/serve.R"]

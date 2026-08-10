@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { ExternalLink, Map, Loader2, Eye, EyeOff, Info, Settings } from 'lucide-react';
 import type { TextureType } from '@/lib/useTerrainData';
 import MapCanvas from '@/components/MapCanvas';
@@ -10,14 +10,14 @@ import type { CanvasExports } from '@/components/CanvasControls';
 import { parseBoundingBox, BoundingBox } from '@/lib/tileUtils';
 import { loadLastBoundingBox, saveLastBoundingBox } from '@/lib/lastBoundingBox';
 import { FilterMethod } from '@/lib/terrainFilters';
+import type { FilteredTerrain } from '@/lib/useFilteredTerrain';
+import { useReliefTexture } from '@/lib/useReliefTexture';
+import { ReliefControls } from '@/components/ReliefControls';
 
 export default function Home() {
   const [bboxInput, setBboxInput] = useState('');
   const [bbox, setBbox] = useState<BoundingBox | null>(null);
-  const [viewMode, setViewMode] = useState<'r3f' | 'rayshader' | 'cityscape'>('r3f');
-  const [rayshaderImage, setRayshaderImage] = useState<string | null>(null);
-  const [rayshaderLoading, setRayshaderLoading] = useState(false);
-  const [rayshaderError, setRayshaderError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'r3f' | 'cityscape'>('r3f');
   const [textureType, setTextureType] = useState<TextureType>('satellite');
   const [heightExaggeration, setHeightExaggeration] = useState(1);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -38,6 +38,20 @@ export default function Home() {
   const [mapboxConfigError, setMapboxConfigError] = useState<string | null>(null);
   const [exportFunctions, setExportFunctions] = useState<CanvasExports | null>(null);
 
+  // Rayshader relief (doc 33). The heightmap and the GPU's texture ceiling both live
+  // inside the canvas components and are reported upward, the same way exports are.
+  const [filteredTerrain, setFilteredTerrain] = useState<FilteredTerrain | null>(null);
+  const [maxTextureSize, setMaxTextureSize] = useState<number | null>(null);
+  const handleTerrainReady = useCallback((t: FilteredTerrain | null) => setFilteredTerrain(t), []);
+  const handleMaxTextureSize = useCallback((limit: number) => setMaxTextureSize(limit), []);
+
+  const relief = useReliefTexture({
+    terrain: filteredTerrain,
+    bbox,
+    maxTextureSize,
+    enabled: textureType === 'relief',
+  });
+
   // Restore after mount, not in the useState initialiser: localStorage does not exist
   // while Next prerenders this page, and seeding state from it would make the server
   // and client markup disagree.
@@ -53,7 +67,6 @@ export default function Home() {
 
   const handleGenerate = () => {
     setError(null);
-    setRayshaderError(null);
     const parsed = parseBoundingBox(bboxInput);
 
     if (!parsed) {
@@ -67,7 +80,6 @@ export default function Home() {
 
   const handleGenerateCityscape = () => {
     setError(null);
-    setRayshaderError(null);
     const parsed = parseBoundingBox(bboxInput);
 
     if (!parsed) {
@@ -77,54 +89,6 @@ export default function Home() {
 
     setBbox(parsed);
     setViewMode('cityscape');
-  };
-
-  const handleGenerateRayshader = async () => {
-    setError(null);
-    setRayshaderError(null);
-    const parsed = parseBoundingBox(bboxInput);
-
-    if (!parsed) {
-      setError('Invalid bounding box format. Please use: minLon, minLat, maxLon, maxLat');
-      return;
-    }
-
-    setBbox(parsed);
-    setViewMode('rayshader');
-    setRayshaderLoading(true);
-    setRayshaderImage(null);
-
-    try {
-      const response = await fetch('/api/rayshader-render', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          minLon: parsed.minLon,
-          minLat: parsed.minLat,
-          maxLon: parsed.maxLon,
-          maxLat: parsed.maxLat,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to generate Rayshader render');
-      }
-
-      if (data.imageUrl || data.imageBase64) {
-        setRayshaderImage(data.imageUrl || data.imageBase64);
-      } else {
-        throw new Error('No image data received from server');
-      }
-    } catch (error) {
-      console.error('Error generating Rayshader render:', error);
-      setRayshaderError(error instanceof Error ? error.message : 'Failed to generate Rayshader render');
-    } finally {
-      setRayshaderLoading(false);
-    }
   };
 
   // Fetch Mapbox usage stats when admin panel opens
@@ -508,23 +472,6 @@ export default function Home() {
                     <Map className="w-4 h-4" />
                     Generate Cityscape (3D Buildings)
                   </button>
-                  <button
-                    onClick={handleGenerateRayshader}
-                    disabled={rayshaderLoading}
-                    className="px-6 py-2 bg-gradient-to-r from-yellow-600 to-amber-600 hover:from-yellow-700 hover:to-amber-700 rounded-lg text-black font-semibold flex items-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {rayshaderLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Rendering...
-                      </>
-                    ) : (
-                      <>
-                        <Map className="w-4 h-4" />
-                        Generate Rayshader Map (High Quality)
-                      </>
-                    )}
-                  </button>
                 </div>
               </div>
             </div>
@@ -545,10 +492,13 @@ export default function Home() {
           filterMethod={filterMethod}
           useRealScale={useRealScale}
           onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+              reliefTexture={relief.texture}
+              onMaxTextureSize={handleMaxTextureSize}
+              onTerrainReady={handleTerrainReady}
               onLoadingChange={setLoading}
               onExportReady={setExportFunctions}
             />
-          ) : viewMode === 'cityscape' ? (
+          ) : (
             <CityscapeMap
               bbox={bbox}
           textureType={textureType}
@@ -558,44 +508,13 @@ export default function Home() {
           filterMethod={filterMethod}
           useRealScale={useRealScale}
           onUseRealScaleChange={() => { }} // No-op since we always use Real Scale
+              reliefTexture={relief.texture}
+              onMaxTextureSize={handleMaxTextureSize}
+              onTerrainReady={handleTerrainReady}
               onLoadingChange={setLoading}
               onExportReady={setExportFunctions}
           showBuildings={showBuildings}
             />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-black relative">
-              {rayshaderLoading ? (
-                <div className="flex flex-col items-center gap-4">
-                  <Loader2 className="w-12 h-12 animate-spin text-yellow-500" />
-                  <div className="text-white text-lg">Rendering high-quality Rayshader visualization...</div>
-                  <div className="text-gray-400 text-sm">This may take a few moments</div>
-                </div>
-              ) : rayshaderError ? (
-                <div className="flex flex-col items-center gap-4 max-w-md text-center">
-                  <div className="text-red-400 text-lg font-semibold">Rendering Error</div>
-                  <div className="text-gray-300">{rayshaderError}</div>
-                  <button
-                    onClick={handleGenerateRayshader}
-                    className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 rounded-lg text-black transition-colors"
-                  >
-                    Try Again
-                  </button>
-                </div>
-              ) : rayshaderImage ? (
-                <div className="w-full h-full flex items-center justify-center p-4">
-                  <img
-                    src={rayshaderImage}
-                    alt="Rayshader rendered terrain"
-                    className="max-w-full max-h-full object-contain shadow-2xl rounded-lg"
-                  />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-4 text-gray-400">
-                  <Map className="w-16 h-16" />
-                  <div>Click &quot;Generate Rayshader Map&quot; to render</div>
-                </div>
-              )}
-            </div>
           )
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-black via-gray-900 to-black">
@@ -637,6 +556,21 @@ export default function Home() {
           onExportOBJ={exportFunctions.exportOBJ}
           onExportSTL={exportFunctions.exportSTL}
           onExportSVG={exportFunctions.exportSVG}
+        />
+      )}
+
+      {/* Mounted only while relief is the selected texture — a quality menu for a
+          texture nobody chose is noise (doc 19). Leva merges it into the same panel. */}
+      {showUI && bbox && exportFunctions && textureType === 'relief' && (
+        <ReliefControls
+          capabilities={relief.capabilities}
+          capabilitiesError={relief.capabilitiesError ?? relief.error}
+          job={relief.job}
+          isRendering={relief.isRendering}
+          level={relief.level}
+          onLevelChange={relief.setLevel}
+          onRender={relief.render}
+          onCancel={relief.cancel}
         />
       )}
     </main>

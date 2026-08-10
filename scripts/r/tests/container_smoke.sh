@@ -79,7 +79,12 @@ docker run --rm -v "$WORK:/work" --entrypoint Rscript "$IMAGE" -e '
 ' >/dev/null 2>&1
 
 # The real assertion: this must succeed with the network switched off entirely.
-if docker run --rm --network none -v "$WORK:/work" "$IMAGE" \
+#
+# The entrypoint is explicit since Wave 2: the image's default ENTRYPOINT is now the
+# HTTP service (doc 27), and render_cli.R remains available for the calibration sweep
+# and for this check.
+if docker run --rm --network none -v "$WORK:/work" \
+     --entrypoint Rscript "$IMAGE" /app/r/render_cli.R \
      --heightmap /work/h.png --meta /work/h.json --out /work/relief.png \
      --no-ambient --max-edge 48 > "$WORK/report.json" 2>"$WORK/err.txt"; then
   pass "rendered with --network none"

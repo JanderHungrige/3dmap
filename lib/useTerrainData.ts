@@ -14,6 +14,8 @@ export type TextureType =
   | 'satellite-streets'
   | 'streets'
   | 'heatmap'
+  /** Rayshader relief: the texture is rendered by the sidecar, never fetched. */
+  | 'relief'
   /** Grey model: no texture is fetched and none is mapped onto the mesh. */
   | 'none';
 
@@ -126,7 +128,15 @@ export function useTerrainData({
   // --- Visual texture: depends on bbox + textureType ------------------------
   useEffect(() => {
     // Modes that show no map texture must not fetch one.
-    if (!bbox || textureType === 'heatmap' || textureType === 'none') return;
+    // 'relief' joins the no-fetch modes: it replaces the satellite texture rather than
+    // blending with it, so downloading one would be pure waste on a metered token.
+    if (
+      !bbox ||
+      textureType === 'heatmap' ||
+      textureType === 'relief' ||
+      textureType === 'none'
+    )
+      return;
 
     const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || '';
     if (!token) {

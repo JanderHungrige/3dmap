@@ -88,10 +88,10 @@ test_that("a single run still yields a usable slope", {
 })
 
 test_that("ladder is bounded by memory when memory is the scarce thing", {
-  # 400 MB usable at 40 bytes/px -> 10M pixels, well under a 4096^2 texture.
+  # 400 MB usable, no intercept, at 40 bytes/px -> 10M pixels, under a 4096^2 texture.
   ladder <- derive_ladder(
-    usable_bytes = 400e6, bytes_per_pixel = 40,
-    source_pixels = 50e6, max_texture_px = 4096
+    usable_bytes = 400e6, bytes_per_pixel = 40, source_pixels = 50e6,
+    memory_intercept_bytes = 0, max_texture_px = 4096
   )
 
   expect_equal(ladder$bound_by, "memory")
@@ -101,8 +101,8 @@ test_that("ladder is bounded by memory when memory is the scarce thing", {
 test_that("ladder is bounded by the client texture limit on a large box", {
   # Plenty of RAM and a huge source: the GPU becomes the binding constraint.
   ladder <- derive_ladder(
-    usable_bytes = 64e9, bytes_per_pixel = 40,
-    source_pixels = 500e6, max_texture_px = 4096
+    usable_bytes = 64e9, bytes_per_pixel = 40, source_pixels = 500e6,
+    memory_intercept_bytes = 0, max_texture_px = 4096
   )
 
   expect_equal(ladder$bound_by, "texture")
@@ -111,8 +111,8 @@ test_that("ladder is bounded by the client texture limit on a large box", {
 
 test_that("ladder never exceeds the source resolution", {
   ladder <- derive_ladder(
-    usable_bytes = 64e9, bytes_per_pixel = 40,
-    source_pixels = 1e6, max_texture_px = 8192
+    usable_bytes = 64e9, bytes_per_pixel = 40, source_pixels = 1e6,
+    memory_intercept_bytes = 0, max_texture_px = 8192
   )
 
   expect_equal(ladder$bound_by, "source")
@@ -120,14 +120,14 @@ test_that("ladder never exceeds the source resolution", {
 })
 
 test_that("high leaves headroom rather than being the maximum", {
-  ladder <- derive_ladder(400e6, 40, 50e6)
+  ladder <- derive_ladder(400e6, 40, 50e6, memory_intercept_bytes = 0)
 
   expect_lt(ladder$levels$high$pixels, ladder$levels$crazy$pixels)
   expect_lt(ladder$levels$high$pixels, ladder$levels$very_high$pixels)
 })
 
 test_that("levels increase monotonically", {
-  ladder <- derive_ladder(400e6, 40, 50e6)
+  ladder <- derive_ladder(400e6, 40, 50e6, memory_intercept_bytes = 0)
   edges <- vapply(
     c("low", "mid", "high", "very_high", "crazy"),
     function(n) ladder$levels[[n]]$max_edge, numeric(1)
@@ -137,8 +137,115 @@ test_that("levels increase monotonically", {
 })
 
 test_that("refuses to derive a ladder from an unmeasured constant", {
-  expect_error(derive_ladder(400e6, NA, 50e6), "positive measurement")
-  expect_error(derive_ladder(400e6, 0, 50e6), "positive measurement")
+  expect_error(derive_ladder(400e6, NA, 50e6, memory_intercept_bytes = 0), "positive measurement")
+  expect_error(derive_ladder(400e6, 0, 50e6, memory_intercept_bytes = 0), "positive measurement")
+})
+
+# --- The intercept correction (doc 24 known_issue, doc 25 business rule 1) -------------
+
+test_that("the fitted intercept is subtracted before dividing by bytes-per-pixel", {
+  # 400 MB usable, but 200 MB of it is R itself before a pixel is shaded.
+  # Only the remaining 200 MB buys pixels: 200e6 / 40 = 5M, not 10M.
+  ladder <- derive_ladder(
+    usable_bytes = 400e6, bytes_per_pixel = 40, source_pixels = 50e6,
+    memory_intercept_bytes = 200e6, max_texture_px = 4096
+  )
+
+  expect_equal(ladder$bound_by, "memory")
+  expect_equal(ladder$ceiling_pixels, 5e6)
+  expect_equal(ladder$budget$shading_bytes, 200e6)
+})
+
+test_that("the host's real numbers produce a smaller ladder than the old formula did", {
+  # The case doc 24 flagged: a 1.5 GB container cap, usable_bytes() safety 0.7,
+  # against the measured host constants. The uncorrected formula overstated this.
+  usable <- 1.5e9 * 0.7
+  ladder <- derive_ladder(
+    usable_bytes = usable, bytes_per_pixel = 596.2, source_pixels = 50e6,
+    memory_intercept_bytes = 189.5e6, max_texture_px = 8192
+  )
+
+  uncorrected <- usable / 596.2
+
+  expect_equal(ladder$bound_by, "memory")
+  expect_equal(ladder$ceiling_pixels, (usable - 189.5e6) / 596.2)
+  expect_lt(ladder$ceiling_pixels, uncorrected)
+  # The overstatement is material, not a rounding detail.
+  expect_gt(uncorrected / ladder$ceiling_pixels, 1.2)
+})
+
+test_that("shading budget floors at zero rather than going negative", {
+  # An intercept larger than the whole allowance must not produce negative pixels.
+  expect_error(
+    derive_ladder(
+      usable_bytes = 100e6, bytes_per_pixel = 40, source_pixels = 50e6,
+      memory_intercept_bytes = 200e6
+    ),
+    "no memory left to shade"
+  )
+})
+
+test_that("refuses a ladder whose smallest level is not a map", {
+  # Budget buys a few pixels; low (0.15 of it) lands under min_edge.
+  expect_error(
+    derive_ladder(
+      usable_bytes = 190e6, bytes_per_pixel = 596.2, source_pixels = 50e6,
+      memory_intercept_bytes = 189.5e6, min_edge = 64
+    ),
+    "below the minimum usable edge"
+  )
+})
+
+test_that("min_edge is a parameter, not a hardcoded judgement", {
+  args <- list(
+    usable_bytes = 190e6, bytes_per_pixel = 596.2, source_pixels = 50e6,
+    memory_intercept_bytes = 189.5e6
+  )
+
+  expect_error(do.call(derive_ladder, c(args, list(min_edge = 64))))
+  # Same budget, a caller that considers a thumbnail acceptable, gets a ladder.
+  ladder <- do.call(derive_ladder, c(args, list(min_edge = 4)))
+  expect_gte(ladder$levels$low$max_edge, 4)
+})
+
+# --- The payload the service serialises (doc 25 data model) ---------------------------
+
+test_that("each level carries an estimated duration from the fitted constants", {
+  ladder <- derive_ladder(
+    usable_bytes = 400e6, bytes_per_pixel = 40, source_pixels = 50e6,
+    memory_intercept_bytes = 0, seconds_per_pixel = 1.784e-05, seconds_intercept = 2
+  )
+
+  expect_equal(ladder$levels$crazy$estimated_seconds, 2 + 1.784e-05 * 10e6)
+  expect_equal(ladder$levels$high$estimated_seconds, 2 + 1.784e-05 * 5e6)
+  # Longer render for more pixels — the ordering a user reads off the menu.
+  expect_lt(ladder$levels$low$estimated_seconds, ladder$levels$crazy$estimated_seconds)
+})
+
+test_that("an unmeasured timing constant yields NA, never a confident zero", {
+  ladder <- derive_ladder(400e6, 40, 50e6, memory_intercept_bytes = 0)
+
+  expect_true(is.na(ladder$levels$high$estimated_seconds))
+  expect_true(is.na(ladder$constants$seconds_per_pixel))
+})
+
+test_that("the ladder carries the constants it was computed from", {
+  ladder <- derive_ladder(
+    usable_bytes = 400e6, bytes_per_pixel = 596.2, source_pixels = 50e6,
+    memory_intercept_bytes = 189.5e6, seconds_per_pixel = 1.784e-05
+  )
+
+  expect_equal(ladder$constants$bytes_per_pixel, 596.2)
+  expect_equal(ladder$constants$seconds_per_pixel, 1.784e-05)
+  expect_equal(ladder$budget$memory_intercept_bytes, 189.5e6)
+  expect_equal(ladder$budget$usable_bytes, 400e6)
+})
+
+test_that("the default level is high, and it is one of the offered levels", {
+  ladder <- derive_ladder(400e6, 40, 50e6, memory_intercept_bytes = 0)
+
+  expect_equal(ladder$default_level, "high")
+  expect_true(ladder$default_level %in% names(ladder$levels))
 })
 
 cat("\nfit_cost_model.R: all tests passed\n")
