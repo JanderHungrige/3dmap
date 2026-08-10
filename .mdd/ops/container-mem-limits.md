@@ -29,12 +29,14 @@ services:
       dev:
         image: ghcr.io/janderhungrige/3dmap:dev
         status: healthy
+        capped: 536870912
         last_checked: 2026-08-10
       prod:
         image: ghcr.io/janderhungrige/3dmap:main
         status: healthy
+        capped: 536870912
         last_checked: 2026-08-10
-status: draft
+status: complete
 last_synced: 2026-08-10
 mdd_version: 11
 tags: [oom, mem-limit, cgroups, docker-compose, netcup, capacity, dev, prod]
@@ -47,10 +49,11 @@ known_issues:
     merges, the cap has to be carried onto it (Step 2, Path A) or the host will never
     see it. Re-read Step 2 before running this on a later date — the answer changes once
     wave 4 merges."
-  - "BLOCKED 2026-08-10 at Step 4: the cap is staged in /opt/3dmap2/deploy/compose.app.yml
-    (md5-verified identical to commit 1ed0f75) but NOT applied — both 3dmap scopes still
-    read memory.max=max. Applying needs sudo, which this session did not have: jan is not
-    in the docker group and sudo requires a password."
+  - "APPLIED 2026-08-10 14:35, both environments, 8 s apart. Verified: both next-server
+    scopes read memory.max=536870912 and both /api/health return ok. No image rolled —
+    `up -d` without --pull reuses the local image, so this was a config-only recreate and
+    the stale-since-2026-08-08 images are still stale. The apply needs sudo (jan is not in
+    the docker group), so it cannot be driven from an unprivileged session."
   - "The 3dmap2 auto-deploy cron is not running — /var/log/3dmap2-deploy.log last written
     2026-08-08 00:27, while battlefuel's is appended every minute. So 3dmap2's deployed
     images are also stale since 2026-08-08. Reinstating it (SERVER-SETUP.md section 5) is
