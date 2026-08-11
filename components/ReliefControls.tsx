@@ -104,12 +104,21 @@ export function ReliefControls({
     set({ Status: status, Limit: limit });
   }, [set, status, limit]);
 
-  // The hook stays authoritative: push its level down, and lift the user's choice up.
-  // Both directions settle immediately — writing a value equal to the current one is a
-  // no-op on each side.
+  // Quality is the ONE control leva owns, and it is seeded exactly once.
+  //
+  // A continuous push-down races the user and always wins. Picking a level writes leva's
+  // store immediately, but the hook's `level` is still the *previous* value on that
+  // render — so `values.Quality !== level` is true for the wrong reason and the effect
+  // writes the old level straight back. The visible result is the checkmark moving to
+  // the new option while the field snaps back to the old one, and `render()` then using
+  // the level the user did not pick. Seeding once removes the second writer entirely.
+  const seededRef = useRef(false);
   useEffect(() => {
-    if (level && values.Quality !== level) set({ Quality: level });
-  }, [set, level, values.Quality]);
+    if (seededRef.current || !capabilities || options.length === 0) return;
+    seededRef.current = true;
+    const seed = level || defaultLevelName(capabilities);
+    if (seed && values.Quality !== seed) set({ Quality: seed });
+  }, [set, capabilities, options.length, level, values.Quality]);
 
   useEffect(() => {
     const chosen = values.Quality;
