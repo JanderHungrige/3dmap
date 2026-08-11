@@ -37,7 +37,25 @@ services:
     # This does NOT fix the underlying leak — see the unbounded tile fan-out in
     # app/api/fetch-mapbox-buildings/route.ts (hardcoded ZOOM=15, uncapped
     # getTilesForBoundingBox, unbounded Promise.all). It only contains it.
-    mem_limit: 536870912
+    #
+    # PER-ENVIRONMENT since 2026-08-11, and the reason is not obvious. A hardcoded
+    # 536870912 crash-looped the DEV app eight times within minutes of the wave-3/4
+    # deploy — not a cgroup kill (`oom_kill 0`, `oomkilled=false`, cgroup peak 63 MB) but
+    # a **V8 heap** abort:
+    #
+    #   FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory
+    #   Mark-Compact (reduce) 253.4 (258.7) -> 252.5 (258.9) MB
+    #
+    # Node sizes its old space from the memory it believes it has, so a 512 MiB cgroup
+    # gives V8 roughly a 256 MB heap — and it died at 253 MB. The cap did not stop the
+    # allocation, it moved the failure from "slowly eats the box" to "aborts at 256 MB",
+    # which reaches the user as a 502 whenever NPM lands on a restart window.
+    #
+    # So the cgroup limit must stay comfortably ABOVE the heap the app actually needs.
+    # Prod's 3-day peak is 129 MB and it is not exercised, so 512 MiB stands there; dev
+    # is where the buildings route gets used, so .env.dev raises it. Both are still
+    # capped, which is the point — the box had no limits at all before.
+    mem_limit: ${APP_MEM_LIMIT:-536870912}
     environment:
       # Runtime Mapbox creds for the SERVER-side API routes (rayshader-render,
       # fetch-mapbox-buildings, mapbox-usage — all read process.env at request time).
