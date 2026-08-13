@@ -26,9 +26,32 @@ MAX_CORES <- as.integer(Sys.getenv("RELIEF_MAX_CORES", "1"))
 # The fitted cost model (doc 24), measured on the host. Overridable by environment so a
 # recalibration does not need an image rebuild — and so a different box can carry its own
 # constants, which is the whole reason the ladder is derived rather than hardcoded.
+#
+# `memory_intercept_bytes` corrected 2026-08-11 from 189500000 to 620000000, after every
+# render on the deployed host was OOM-killed (11 kills) regardless of quality level.
+#
+# Measured directly, by rendering at shrinking sizes and watching the container's peak:
+#
+#   output 347² from a 1157² source   peak 726 MB
+#   output 347² from a  578² source   peak 679 MB
+#   output  64² from a  578² source   peak 591 MB   <- essentially no work, still 591 MB
+#
+# That floor is loading R + rayshader -> raster -> terra -> GDAL, not rendering. It is
+# also why the first timed stage always reported ~19 s: lazy package loading billed to
+# whichever stage runs first, which happens to be `resize`.
+#
+# The old 189.5 MB intercept made the ladder offer levels that could not fit — at a 1 GiB
+# cap it believed ~480 MB was available for pixels when the worker had not yet shaded
+# one. A ladder that over-promises is worse than a short ladder: the user picks a level,
+# waits, and gets a killed job with no error, because SIGKILL leaves nothing to report.
+#
+# NOT a fraction of system RAM. This is the cost of loading a fixed set of shared
+# libraries; it is the same on a 4 GB box and a 64 GB one. The `safety` factor in
+# usable_bytes() is the part that scales. Re-measure it per box rather than predicting
+# it — that is what the recalibration path exists for.
 CONSTANTS <- list(
   bytes_per_pixel = as.numeric(Sys.getenv("RELIEF_BYTES_PER_PIXEL", "596.2")),
-  memory_intercept_bytes = as.numeric(Sys.getenv("RELIEF_MEMORY_INTERCEPT_BYTES", "189500000")),
+  memory_intercept_bytes = as.numeric(Sys.getenv("RELIEF_MEMORY_INTERCEPT_BYTES", "620000000")),
   seconds_per_pixel = as.numeric(Sys.getenv("RELIEF_SECONDS_PER_PIXEL", "1.784e-05")),
   seconds_intercept = as.numeric(Sys.getenv("RELIEF_SECONDS_INTERCEPT", "0"))
 )
