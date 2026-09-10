@@ -13,7 +13,7 @@ services:
     image: ${REGISTRY:-ghcr.io}/${OWNER:-janderhungrige}/${IMAGE:-3dmap}:${IMAGE_TAG}
     restart: unless-stopped
     ports:
-      - "${APP_PORT}:3000"
+      - "172.17.0.1:${APP_PORT}:3000"
     # 512 MiB. A LITERAL in bytes, not "512m" and not ${VAR:-…} — an interpolated
     # mem_limit is cast to an integer, so a unit suffix fails with `strconv.ParseInt`.
     # Only a literal accepts "512m", and a literal in bytes is unambiguous either way.
