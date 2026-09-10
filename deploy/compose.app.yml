@@ -13,7 +13,7 @@ services:
     image: ${REGISTRY:-ghcr.io}/${OWNER:-janderhungrige}/${IMAGE:-3dmap}:${IMAGE_TAG}
     restart: unless-stopped
     ports:
-      - "${APP_PORT}:3000"
+      - "172.17.0.1:${APP_PORT}:3000"
     environment:
       # Runtime Mapbox creds for the SERVER-side API routes (rayshader-render,
       # fetch-mapbox-buildings, mapbox-usage — all read process.env at request time).
